@@ -317,6 +317,8 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
 - ~~p14: solo z17/z18 + 14 tipos de puntos de interés con íconos Maki/Temaki~~ hecho ✅ (z17: 215 + 70 ms)
 - ~~p15: letra de 16 px y más puntos de interés~~ hecho ✅ (el usuario confirma que las letras se ven bien y se leen)
 - ~~p16: tema "Póster turquesa" diseñado en Figma (paleta, anchos, rayado de cuadras, flecha e íconos)~~ instalada ✅ (z17: 183 + 72 ms)
+- ~~p17: la hora arriba, como en Figma; el diagnóstico pasa a la consola~~ instalada ✅
+- ~~p18: ubicación en vivo con el modo deporte del firmware (experimento, solo en el Lite3 Pro)~~ funciona ✅ ("GPS · hace 3 s"); p18b corrige la antigüedad ✅
 
 ### Resultado p14 (8 de diciembre de 2026, 12:57) ✅
 - Se instaló en 2 min 21 s (4,49 MB), sin errores. Log: `datos/logs/instalacion_p14.log`.
@@ -339,6 +341,85 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
 - Del diseño al código: `herramientas/temas_figma.py --tema <tema>` genera `visor/tema_<tema>.h` (VM_COLORES, VM_ETAPAS, TEMA_*). Los anchos de z15/z16/z18 se escalan desde z17 (×0,4, ×0,65, ×1,5). Si el borde de una vía es del mismo color que el relleno, su etapa se omite.
 - Para actualizar: cambiar en Figma, volver a exportar las variables a `diseno/temas.json` y recompilar.
 
+### Por qué siempre sale "dato viejo" (8 de diciembre de 2026, análisis del firmware v1102)
+- Después de calibrar la brújula, la esfera muestra "GPS · dato viejo". El log `instalacion_p17.log` muestra que el teléfono **sí atiende** las peticiones: de 14:38 a 14:45, Mibro Fit abre la localización fused 15 veces, pero la cierra entre 0,1 y 20 s después.
+- **Tabla de órdenes BLE** en 0x102752F0 (pares id → manejador; hay más entradas cerca, por ejemplo 0x4D → 0x10170591):
+  - **0x26 → 0x1016D1A0:** escribe la struct que lee la esfera (`0x200543F8`: lon +0xB8, lat +0xC0, tiempo +0xB4). El tiempo +0xB4 lo pone el propio reloj con `0x1011C2C4()` al recibir la orden. Esa orden no la manda la petición de ubicación: es otra sincronización del teléfono (quizá clima o ciudad). **Por eso el dato es viejo.**
+  - **0x4E → 0x1016D4D0** (la ubicación que manda el teléfono tras nuestra petición): arma en la pila `{u32 tiempo, double lon, double lat}` (24 B) y llama `0x1017BC78`.
+- **`0x1017BC78`** usa el estado del módulo de deportes `S = 0x200541F8` (u16 banderas F en +0, byte +4, byte +7):
+  - **Solo acepta la fijación** si `(F & 0x1003) == 0x1001` (deporte con GPS en curso) y el bit 0 de S+4 es 0.
+  - **Si no, la descarta, pone F |= 0x2000 y llama `0x100DE574(0)`, que manda al teléfono la orden de PARAR** (`0x1016D888(0)`). Esto explica las sesiones de localización tan cortas: cada fijación que llega fuera de un deporte corta el envío.
+  - **Si la acepta,** y S+7 ≥ 4, guarda el tiempo en S+0x12C. Cuando han pasado ≥ 2 s (bit 0x4000), copia la fijación a **S+0x130** (`0x20054328`: u32 tiempo, double lon, double lat) y avisa al módulo de deportes con `0x1011CC00(5, 13, 0)`.
+- `0x1010DD64` devuelve `F & 1` ("¿hay deporte en curso?") y la llaman 4 sitios: 0x100DECDA, 0x100E2AE0, 0x10116676 y 0x1011F6A2.
+- **Conclusión:** fuera de un deporte, el reloj no guarda la ubicación que llega del teléfono, sino que corta el envío. Para recibirla, la esfera tendría que hacer que el módulo de deportes crea que hay un deporte con GPS en curso, poniendo las banderas de S mientras está visible, y leer la fijación en S+0x130. Es un experimento con riesgo, porque cambia el estado del firmware en RAM; se deshace al reiniciar.
+
+### p18 (compilada, 8 de diciembre de 2026): ubicación en vivo, EXPERIMENTO
+- **Prueba previa del usuario:** con un deporte con GPS abierto en el reloj, la esfera tampoco recibe la ubicación (el deporte en segundo plano no sirve). Por eso se hace el experimento.
+- **Qué hace `visor/p18_gps.c`** (p17 + modo deporte): al mostrarse la esfera (`resume`), guarda F, S+4 y S+7 del módulo de deportes (`S = 0x200541F8`) y pone lo que exige `0x1017BC78` para aceptar la fijación:
+  - F |= 0x1001 (deporte con GPS) | 0x4000 (ya pasaron 2 s: copia cada fijación) | 0x80 (aviso de "GPS listo" ya dado);
+  - F &= ~(0x2 | 0x2000); S+4 bit 0 = 0; S+7 ≥ 4.
+  - Al ocultarse (`pause`/`destroy`): pide parar al teléfono y restaura los tres valores guardados.
+  - Cada 2 s comprueba que las banderas sigan puestas y, si el firmware quitó alguna, las vuelve a poner (se cuentan en la consola como "reactivaciones").
+  - Los cambios en RAM se hacen con interrupciones desactivadas (`rt_hw_interrupt_disable`/`enable`, exportadas), porque la orden BLE llega en otro hilo.
+- **Lectura:** la posición sale de S+0x130 (u32 tiempo, relleno, double +8, double +16) cuando S+0x12C (rt_tick de la última fijación aceptada) cambia respecto del valor al activar. La antigüedad se mide con ese tick. No está confirmado qué double es lon y cuál lat: el manejador 0x4E escribe la 1.ª coordenada del mensaje en +16. Se usa el orden que queda más cerca del centro del mapa. Si no hay fijación nueva, se usa como antes la struct de la orden 0x26.
+- **Qué más hace el firmware con cada fijación aceptada** (revisado en el desensamblado):
+  - `0x1011CC00(5, 13, 0)` = mensaje al servicio de deportes; el despachador está en 0x1017A744 y el caso 13 en 0x1017A924.
+  - Ese caso necesita F & 0x1000. Si 0x4000 está puesto y 0x80 no, pone 0x80 y llama `0x10122A64(3)` → `0x100F55C0(0,3,1)`, probablemente vibración. **Por eso p18 pone 0x80 desde el principio.**
+  - Luego manda el mensaje de interfaz 0xA74E con lat/lon (`0x10119E28`), toma el mutex S+0x9C (`rt_mutex_take` con espera infinita), llama hasta 4 callbacks registrados en S+0x148..0x154 y suelta el mutex.
+  - **Salvaguarda:** `rt_mutex_take` comprueba que el tipo del objeto (byte +20, RT_NAME_MAX = 20) sea 3, y si no lo es se cuelga. Por eso p18 solo activa el modo si `S+0x9C+20 & 0x7F == 3`; si no, muestra "GPS · sin acceso".
+  - Firmas comprobadas antes de tocar nada: el inicio de 0x1017BC78 y de 0x1017A924, y los literales `0x200541F8` en 0x1017BD00, 0x1010DD70 y 0x1017AE1C.
+- **Riesgos mientras la esfera está visible** (todo en RAM; se arregla reiniciando):
+  - `0x1010DD64` ("¿deporte en curso?") devuelve 1. Lo usan cuatro sitios:
+    - 0x100DECDA: un estado que se informa, quizá al teléfono;
+    - 0x100E2AE0: una bandera 0x10 de notificaciones;
+    - 0x10116676: la ruta de "sleep_mode", que mandaría `(5,5,1)` al servicio de deportes;
+    - 0x1011F6A2: el apagado, que espera hasta 1 s a que termine el deporte.
+  - El mensaje 0xA74E a la interfaz, cuyo efecto con la esfera en primer plano no conocemos.
+- **Línea de estado nueva:**
+  - "GPS · esperando": el modo está activo pero no ha llegado ninguna fijación;
+  - "GPS · sin acceso": las firmas o el mutex no cuadran;
+  - "GPS · hace N s": la fijación es nueva.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p18.zip`, 3 392 603 B, MD5 de9d60fb0244e6c26e332444784b11e7 (tema Póster turquesa). `.so` de 130 980 B. Sus únicas importaciones nuevas son `rt_hw_interrupt_disable` y `rt_hw_interrupt_enable`, las dos exportadas.
+- **Qué mirar en la prueba:**
+  - si sale "hace N s" y se renueva sola (en el log: escrituras de 22 B cada ~3 s y la localización del teléfono abierta mientras se ve la esfera);
+  - si el punto queda en el sitio correcto (orden lon/lat);
+  - si vibra;
+  - si al salir de la esfera el reloj sigue normal (notificaciones, menú y deportes).
+
+### Resultado p18b (8 de diciembre de 2026, 15:40) ✅
+- Se instaló en 2 min 17 s (entireStart 15:38:25 → EntireEndRsp 15:40:42), sin errores ni ANR. Log: `datos/logs/instalacion_p18b.log`.
+- **El usuario confirma que todo está en orden:**
+  - antes de que llegue la primera fijación sale "GPS · esperando";
+  - después, los segundos son normales, sin el error de los 978 min;
+  - no informó de vibración ni de fallos al salir de la esfera.
+- **Teléfono:** sesiones de localización de Mibro Fit de hasta 20 s (15:42:17 → 15:42:37, 15:50:03 → 15:50:24, 15:50:27 → 15:50:47), con ubicaciones "fused" cada ~30 s en reposo.
+
+### Resultado p18 (8 de diciembre de 2026, 15:21) ✅ **la ubicación en vivo funciona**
+- Se instaló en 2 min 17 s: 29 archivos y 4,49 MB (entireStart 15:18:43 → EntireEndRsp 15:21:00), sin errores ni ANR. Log: `datos/logs/instalacion_p18.log`.
+- Foto a las 3:27 PM: **"GPS · hace 3 s"**. El firmware acepta las fijaciones con el modo deporte puesto, y la esfera las lee en S+0x130. El punto y el cono quedan en la calle donde está el usuario, así que el orden lon/lat elegido por cercanía al centro del mapa es correcto.
+- **Error:** al encender la pantalla salió "GPS · hace 978 min" (foto de las 3:26).
+  - La antigüedad se medía con S+0x12C, y algo del firmware escribe en ese campo. La rutina que arranca el GPS del deporte (0x1017AD90) lo pone a 0, y con 0 la cuenta da el tiempo desde que se encendió el reloj (~16 h).
+  - Corregido en **p18b:** una fijación es nueva cuando cambia su hora (u32 en S+0x130, que pone el teléfono), y la antigüedad se mide con nuestro `rt_tick_get()` desde que la esfera la ve. Ya no se usa S+0x12C.
+- **Teléfono:** la localización de Mibro Fit sigue abriéndose y cerrándose, pero las sesiones son más largas que con p17: de 15:24 a 15:27, entre 8 y 28 s cada una, frente a 0,1–20 s antes. La esfera vuelve a pedir cada 8 s; en reposo, "fused" entregó una ubicación cada 30 s (15:23:01 → 15:27:01).
+- No se informó de vibración ni de fallos al salir de la esfera; queda por confirmar con p18b.
+- **Paquete p18b:** `pruebas/LITE3_41304_1_dial_p18b.zip`, 3 392 647 B, MD5 cdca1632114d6243c71298b559309854, `.so` de 131 016 B. El zip de p18 se sobrescribió al recompilar; sus datos están arriba.
+
+### Resultado p17 (8 de diciembre de 2026, 14:38) ✅
+- Se instaló en 2 min 16 s: 29 archivos y 4,49 MB (entireStart 14:36:05 → EntireEndRsp 14:38:21), sin errores ni ANR. Log: `datos/logs/instalacion_p17.log`.
+- La foto muestra "2:42 PM", la hora correcta en formato de 12 h: `time()` da la hora local y `mbr_config_get_time_format() == 1` corresponde a 12 h.
+- La línea de estado decía "calibra la brújula": **la ú se ve bien, así que la fuente del sistema tiene acentos**. El "·" no apareció en la foto; queda por ver con un dato de GPS fresco.
+- El recuadro de la hora tapa bien la calle de arriba; el diseño coincide con Figma.
+
+### p17 (compilada, 8 de diciembre de 2026): hora en la esfera
+- Recuadro arriba al centro con el fondo del tema al 85 % y radio 14, como en la pantalla de Figma:
+  - **Hora** en 32 px (`lv_ext_set_local_font(obj, 3, color)`), la fuente registrada más cercana a los 30 px del diseño, con el color del texto.
+  - **Línea de estado** en 16 px con el color de acento: "GPS · hace N s/min", "GPS · dato viejo", "sin ubicación", "sin conexión", "GPS no disponible" o "calibra la brújula".
+- **Hora local:** `time()`, que en este reloj ya devuelve la hora local (ver p6); se toman los minutos del día con `(t / 60) % 1440`. El texto se renueva cuando cambia el minuto (se revisa cada 2 s).
+- **Formato 12/24 h:** `mbr_config_get_time_format()` (exportada, 0x10120df5) lee un byte de la configuración. El firmware compara el resultado con 1 para crear la etiqueta AM/PM (0x10034bb8), así que 1 = 12 h. Con 12 h se muestra "2:35 PM".
+- **Diagnóstico** (ms de dibujo y rótulos, celdas, KB leídos, RAM libre) solo por `rt_kprintf`, al redibujar.
+- **Primera prueba en pantalla de letras con acento** (ó, ú) y del punto medio "·".
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p17.zip`, 3 391 738 B, MD5 911ffd54f7ab884a274b9f7ca957a5bb (tema Póster turquesa).
+
 ### Resultado p16 (8 de diciembre de 2026, 14:15) ✅
 - Se instaló en 2 min 21 s: 29 archivos y 4,49 MB (entireStart 14:13:28 → EntireEndRsp 14:15:49), sin errores ni ANR. Log: `datos/logs/instalacion_p16.log`.
 - Foto en z17: calles turquesa y crema, nombres sobre el fondo del tema, íconos crema y cono claro. Tarda 183 ms en dibujar (antes 193–215 ms: hay menos etapas de borde) y 72 ms en nombres + íconos. Quedan 123 KB de RAM libre, igual que antes.
@@ -353,7 +434,7 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
 - Flecha y cono crema (`flecha.py --lado 32 --cono 56 --radio 85`). Íconos con un solo estilo: círculo crema, pictograma turquesa y borde de 2 px del fondo (`iconos_poi.py --color`).
 - Vista previa en la Mac: `make vista-tema` → `build/vista/poster_turquesa_z17.ppm`. Coincide con la pantalla de Figma.
 - **Paquete:** `pruebas/LITE3_41304_1_dial_p16.zip`, 3 391 479 B, MD5 093e4e4c2ae37f1391190404043766f0. El .so pesa 129 176 B (igual que la p15).
-- Pendiente del diseño: la hora en lugar del diagnóstico (con 32 px, la fuente registrada más cercana a los 30 px de Figma).
+- Pendiente del diseño: la hora en lugar del diagnóstico → p17.
 
 ### p15 (compilada, 8 de diciembre de 2026): letra de 16 px y más puntos de interés
 - **Instalación (13:13):** 29 archivos y 4,49 MB en 2 min 18 s (entireStart 13:10:55 → EntireEndRsp 13:13:13), sin errores ni ANR. Log: `datos/logs/instalacion_p15.log`.

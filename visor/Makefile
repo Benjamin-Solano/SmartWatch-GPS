@@ -18,6 +18,8 @@
 #   make p13 / paquete-p13 -> p12 + puntos de interés con íconos (ICONOS_DIR=carpeta con poi_<tipo>.png de Figma)
 #   make p15 / paquete-p15 -> p14 con letra de 16 px y hasta 24 íconos
 #   make p16 / paquete-p16 [TEMA=poster_turquesa] -> p15 con un tema de Figma (diseno/temas.json); make vista-tema para verlo en la Mac
+#   make p17 / paquete-p17 -> p16 con la hora arriba (diseño de Figma) y el diagnóstico en la consola
+#   make p18 / paquete-p18 -> p17 con la ubicación en vivo (modo deporte del firmware v1102, EXPERIMENTO)
 #   make vista-p11 ->vistas previas con el mismo código de dibujo (build/vista/)
 #   make verificar -> analiza las importaciones contra datos/v1102/exports_hcpu.tsv
 #   make clean
@@ -156,6 +158,18 @@ vista-tema: build/host_vista_$(TEMA)
 	for z in 17 18; do build/host_vista_$(TEMA) $(VECTORIAL) 9.9233 -84.0766 $$z build/vista/$(TEMA)_z$$z.ppm; done
 paquete-p16: P := p16
 paquete-p16: build/p16/wf_30220.so
+# p17: p16 con la hora arriba (32 px) y una línea de estado; el diagnóstico pasa a la consola
+p17: build/p17/wf_30220.so
+build/p17/wf_30220.so: CFLAGS += $(CF_TEMA)
+build/p17/wf_30220.so: vmapa.h tema_$(TEMA).h flecha_$(TEMA).h iconos_$(TEMA).h
+paquete-p17: P := p17
+paquete-p17: build/p17/wf_30220.so
+# p18: p17 + ubicación en vivo: activa el modo deporte del firmware mientras la esfera está visible
+p18: build/p18/wf_30220.so
+build/p18/wf_30220.so: CFLAGS += $(CF_TEMA)
+build/p18/wf_30220.so: vmapa.h tema_$(TEMA).h flecha_$(TEMA).h iconos_$(TEMA).h
+paquete-p18: P := p18
+paquete-p18: build/p18/wf_30220.so
 paquete-p11: P := p11
 paquete-p12: P := p12
 paquete-p13: P := p13
@@ -166,7 +180,7 @@ paquete-p12: build/p12/wf_30220.so
 paquete-p13: build/p13/wf_30220.so
 paquete-p14: build/p14/wf_30220.so
 paquete-p15: build/p15/wf_30220.so
-paquete-p11 paquete-p12 paquete-p13 paquete-p14 paquete-p15 paquete-p16:
+paquete-p11 paquete-p12 paquete-p13 paquete-p14 paquete-p15 paquete-p16 paquete-p17 paquete-p18:
 	mkdir -p build/piezas_$(P)
 	cp $(VECTORIAL)/v_*.bin build/piezas_$(P)/
 	for f in build/piezas_$(P)/*.bin; do $(PY) ../herramientas/crc_mpeg2.py anadir $$f > /dev/null; done
@@ -199,4 +213,4 @@ verificar: build/p2/wf_30220.so build/p3/wf_30220.so build/p4/wf_30220.so build/
 clean:
 	rm -rf build
 
-.PHONY: p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 p12 paquete-p12 p13 paquete-p13 p14 paquete-p14 p15 paquete-p15 p16 paquete-p16 vista-tema verificar clean
+.PHONY: p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 p12 paquete-p12 p13 paquete-p13 p14 paquete-p14 p15 paquete-p15 p16 paquete-p16 p17 paquete-p17 p18 paquete-p18 vista-tema verificar clean
