@@ -1,0 +1,54 @@
+simbolo	categoria	n_esferas	esferas
+_lv_obj_set_style_local_color		1	wf_50231.so
+_lv_obj_set_style_local_opa		1	wf_50231.so
+_lv_obj_set_style_local_ptr		1	wf_50231.so
+app_clock_register	APP	1	wf_50231.so
+app_db_get_rt_data	APP	1	wf_50231.so
+dlmodule_find	APP	1	wf_50231.so
+dlmodule_free_user_data	APP	1	wf_50231.so
+dlmodule_get_res_mng	APP	1	wf_50231.so
+dlmodule_get_user_data	APP	1	wf_50231.so
+dlmodule_set_res_mng	APP	1	wf_50231.so
+gui_app_run	APP	1	wf_50231.so
+lv_ext_get_locale		1	wf_50231.so
+lv_ext_res_mng_builtin_destroy		1	wf_50231.so
+lv_ext_res_mng_builtin_init		1	wf_50231.so
+lv_ext_set_locale		1	wf_50231.so
+lv_ext_str_get		1	wf_50231.so
+lv_i18n_lang_pack	NO_EXPORTADO	1	wf_50231.so
+lv_img_create		1	wf_50231.so
+lv_img_set_angle		1	wf_50231.so
+lv_img_set_auto_size		1	wf_50231.so
+lv_img_set_pivot		1	wf_50231.so
+lv_img_set_src		1	wf_50231.so
+lv_label_create		1	wf_50231.so
+lv_label_set_align		1	wf_50231.so
+lv_label_set_long_mode		1	wf_50231.so
+lv_label_set_text_fmt		1	wf_50231.so
+lv_obj_align		1	wf_50231.so
+lv_obj_create		1	wf_50231.so
+lv_obj_data_subscribe	IPC	1	wf_50231.so
+lv_obj_data_unsubscribe	IPC	1	wf_50231.so
+lv_obj_get_height		1	wf_50231.so
+lv_obj_get_width		1	wf_50231.so
+lv_obj_invalidate		1	wf_50231.so
+lv_obj_set_auto_realign		1	wf_50231.so
+lv_obj_set_click		1	wf_50231.so
+lv_obj_set_drag_parent		1	wf_50231.so
+lv_obj_set_event_cb		1	wf_50231.so
+lv_obj_set_parent_event		1	wf_50231.so
+lv_obj_set_pos		1	wf_50231.so
+lv_obj_set_size		1	wf_50231.so
+lv_obj_set_width		1	wf_50231.so
+lv_page_glue_obj		1	wf_50231.so
+lv_task_create		1	wf_50231.so
+lv_task_del		1	wf_50231.so
+mbr_config_get_time_format		1	wf_50231.so
+mbr_gui_cal_calories_goal_perent		1	wf_50231.so
+mbr_gui_cal_steps_goal_perent		1	wf_50231.so
+mbr_gui_utils_get_week_style_convert_str		1	wf_50231.so
+mbr_utils_convert_time_hour_format		1	wf_50231.so
+memset		1	wf_50231.so
+rt_free		1	wf_50231.so
+rt_malloc		1	wf_50231.so
+service_get_current_time	IPC	1	wf_50231.so

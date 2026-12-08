@@ -1,0 +1,426 @@
+# Notas técnicas: relojes Mibro
+
+> **Actualización (7 de diciembre de 2026, 23:06):** el Lite3 Pro se está actualizando de **v1099 a v1102**. El OTA nuevo está en `datos/ota_v1102/` (XPAW019, la función de versión devuelve 1102/1101) y el de la v1099 en `datos/ota_v1099/`. `datos/exports_hcpu.tsv` es ahora el de la v1102 (1299 símbolos; frente a la v1099 solo añade `mbr_data_share_get_current_sunrise_info` y `mbr_data_share_get_weather_current_min_max_temp`). Las imágenes desensambladas están en `datos/v1099/` y `datos/v1102/`.
+> **Corrección:** la esfera retro 4608 / wf_10076 se descargó **para el GS**, no para el Lite3 Pro. Por eso importa símbolos (`gui_lib_dl_watch_register`…) que no existen en el firmware del Lite3 Pro: es otra plataforma. "Mibro Watch GS" a secas no está en `appCfg.cfg` de Mibro Fit, así que la app usa el valor por defecto `dial_type 1` (`DialPushBiz`, otro protocolo). La prueba p0 se renombró a `pruebas/GS_4608_2_dial_p0.bin` y **no debe enviarse al Lite3 Pro**.
+
+> **Anterior (7 de diciembre de 2026):** el reloj emparejado con el teléfono es el **Mibro Watch Lite3 Pro XXXX**. El OTA en caché (con las cadenas `AW044` y "Mibro Watch Lite3 Pro") y la esfera retro son de ese modelo, **no del GS**. Todo lo de abajo corresponde al Lite3 Pro (466×466, ARMv8-M, el mismo compilador que la esfera de m0tral).
+
+Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en caché en el teléfono y de la esfera de ejemplo de m0tral.
+
+## Conexión con el teléfono
+- `adb devices` muestra el Redmi (modelo 24117RN76L). La conexión por USB funciona.
+- Paquete de Mibro Fit: `com.xiaoxun.xunoversea.mibrofit`.
+- Caché del firmware: `/sdcard/Android/data/com.xiaoxun.xunoversea.mibrofit/files/Download/ota/` (`hcpu.bin`, `lcpu.bin`, `lcpu_patch.bin`, `init.bin`, `res.zip`, `eph.txt`). Copia local en `datos/ota/`.
+- **Todavía no hay esferas en caché.** Hay que descargar al menos una esfera de la tienda en Mibro Fit y volver a buscar con `find` dentro de la carpeta del paquete.
+
+## Formato del OTA (`*_hcpu.bin`, `*_lcpu.bin`)
+- Es una secuencia de paquetes `[SHA-256 de los datos, 32 B][offset destino, uint32 LE][0x800 B de datos]`. Los 1400 hashes del hcpu se comprobaron y todos coinciden.
+- Para obtener la imagen lineal: `herramientas/desempaquetar_ota.py` genera `datos/hcpu_lineal.bin`.
+- hcpu: base **0x10000000**, SP inicial 0x20046D70, reset 0x100055BD. Desensamblado en `datos/hcpu.dis`.
+- La imagen lineal del lcpu no empieza con una tabla de vectores válida (SP=0x8010F3EF), así que su formato es otro y queda pendiente.
+
+## API disponible para un dlmodule
+- La tabla `RTMSymTab` está en el offset 0x2B11D8 de la imagen lineal: **1297 símbolos**, todos resueltos. Están en `datos/exports_hcpu.tsv`.
+- **No se exporta ninguna función de GPS.** Las vías candidatas son estas:
+  1. **Servicio de datos.** Se exportan `datac_open`, `ui_datac_subscribe`, `datac_unsubscribe_ex`, `lv_obj_data_subscribe` y `lv_obj_data_unsubscribe`. La esfera original se suscribe a los IDs 0xA201, 0xA202 y 0xA203 (hora y fecha). Falta averiguar si algún ID o servicio publica la ubicación.
+  2. **Dispositivo.** Se exportan `rt_device_find`, `rt_device_open`, `rt_device_read`, `rt_device_set_rx_indicate` y `rt_device_control`. El firmware registra un dispositivo `gps_device` (con `gps_hal_start` y `uart1`). Leerlo desde la esfera podría chocar con el driver del sistema.
+  3. **Sensores.** Se exportan `app_open_sensors`, `app_send_msg_to_sensor` y `app_db_get_rt_data`.
+  - Internamente existen `s_mbr_gps_env`, `GPSLOC` y `mbr_sport_gps_map_draw_file_save`, con rutas `/music/GPS/track/`. `offline_map.bin` son efemérides, no un mapa.
+- Funciones de archivos exportadas: `open`, `read`, `write`, `close`, `lseek`, `stat`, `mkdir`, `opendir`/`readdir`, `unlink`.
+
+## Paquete de la tienda en el teléfono (`files/DCIM/dial/<id>_<n>_dial.bin`)
+- Ejemplo: esfera retro `4608_2_dial.bin` = wf_10076. **No es un zip.**
+- Estructura: `[u32 tam_dsc][u32 tam_so][u32 tam_res_so][dsc][wf_N.so][wf_N_res.so]`, todo en little-endian. Los tamaños suman exactamente el total del archivo.
+- Las piezas **no llevan CRC**: se lo añade la app o el reloj en algún paso posterior.
+- Las imágenes van **dentro de `_res.so`** como `lv_img_dsc_t` (cf=2, comprimidas; el fondo de 466×466 ocupa 177 KB), no como archivos ezip.
+- Esta esfera se registra con `gui_lib_dl_watch_register` y además usa `share_get_setting_time` y `HAL_GetTick`. **Ninguno de los tres aparece en el hcpu del OTA en caché.** Puede que el OTA en caché sea de otra versión que la del reloj, o que haya otra tabla de exportaciones. Pendiente.
+
+## Versión del firmware
+- El reloj muestra **v1099, modelo XPAW019**. El hcpu en caché contiene `XPAW019`, y la función 0x101110F4 devuelve 1099 (o 1098 según el hardware). **El OTA en caché es exactamente el firmware que tiene el reloj**, así que `exports_hcpu.tsv` es válido.
+- Los símbolos que importa la esfera retro y que no exporta el firmware (`gui_lib_dl_watch_register`, `HAL_GetTick`, `share_get_setting_time`) los resuelve `dlmodule_symbol_find`. Primero busca en RTMSymTab y, si no encuentra el nombre, llama a un resolvedor externo registrado (`dlmodule_ex_sym_resolver`). Lo más probable es que ese resolvedor sea la librería que vive en `/dyn/gui_tool/tool_wf/`, dentro del almacenamiento del reloj. El visor no la necesita.
+- Las rutas `qjs_app`/`qjs_wf` son restos: QuickJS no está compilado en el firmware.
+
+## Ubicación (firmware v1099)
+- **Direcciones por versión** (los offsets +0xB4/+0xB8/+0xC0 son iguales en ambas):
+  | versión | tabla de comandos BLE | handler 0x30 | getter | estructura |
+  |---|---|---|---|---|
+  | v1099 | 0x10273D38 | 0x1016C094 | 0x10112FF0 | 0x20054368 |
+  | v1102 | 0x102753CC | 0x1016D1A0 | 0x10113EA8 | 0x200543F8 |
+  El visor reconoce las dos versiones; con cualquier otra no muestra posición.
+- **Ubicación del teléfono (ya utilizable), detalle con direcciones de la v1099:** la tabla de comandos BLE en 0x10273D38 está formada por pares `{handler, id}`. El comando **0x30** lo atiende 0x1016C094, que guarda la lat/lon recibida (texto `%d.%06d` convertido a `double`) en la estructura global **0x20054368**: `+0xB8` latitud, `+0xC0` longitud y `+0xB4` marca de tiempo. El getter 0x10112FF0 se reduce a `ldr r0,=0x20054368; bx lr`, y el visor comprueba esos bytes antes de leer. Falta saber cuándo envía Mibro Fit el comando 0x30 (¿al sincronizar el clima?).
+- **GPS propio (por confirmar):** el lector NMEA (0x101A7BA8) reserva un contexto de 0x34B0 B y guarda el puntero en `*(0x20049768)`. En `+0x3C` hay una máscara de bits; el bit 4 corresponde a la velocidad (`+0x58`, float) y el bit 8 al rumbo (`+0x5C`, float). El diseño es el del `GpsLocation` del lector NMEA de Android, lo que sugiere lat y lon como `double` en +0x40/+0x48 (bit 1). **No está verificado.** Hay que comprobarlo con una esfera de diagnóstico durante un deporte al aire libre.
+- El chip GNSS usa un protocolo propietario (`COM1`, `FWVer`, frases `GNR`/`BDR`). El driver está alrededor de 0x101E0300.
+- Herramienta: `herramientas/xref.py "cadena"` lista el código que usa una cadena.
+
+## Instalación (Mibro Fit 1.6.19, decompilado con jadx en `datos/apk/jadx`)
+- Para "Mibro Watch Lite3 Pro", `assets/appCfg.cfg` define `dial_type 3`, por lo que el envío lo hace `DialPushBiz3`, que usa el SDK oficial de SiFli (`SFWatchfaceFilePushManager.pushWatchfaceFile`). Antes se manda `sendDialReq(platformId, nombre, versión, tamaño_KB*1024)`.
+- `DialDetailActivity` decide al pulsar **Instalar**:
+  - si la esfera ya está en el reloj (`isStep != 0`), solo cambia a ella (`switchDial`) y no transfiere nada;
+  - si no, y `files/DCIM/dial/<id>_2_dial.bin` existe, lo envía **sin descargar ni verificar ningún hash**;
+  - si la transferencia falla, **borra el archivo de la caché**.
+- Herramienta: `herramientas/empaquetar_dial.py` (separar, unir, crear `.dsc`). Con la esfera retro, la ida y vuelta da un archivo idéntico byte a byte.
+
+### Procedimiento de prueba (antes con la esfera retro 4608, que resultó ser del GS: repetirlo con una esfera descargada para el Lite3 Pro)
+1. En Mibro Fit, **borrar la esfera retro del reloj**, para que `isStep` vuelva a 0 y la app transfiera de nuevo.
+2. Comprobar que `4608_2_dial.bin` sigue en la caché (si no, volver a descargarlo).
+3. `adb push pruebas/4608_2_dial_p0.bin /sdcard/Android/data/com.xiaoxun.xunoversea.mibrofit/files/DCIM/dial/4608_2_dial.bin`
+4. Pulsar **Instalar** en la ficha de la esfera retro.
+- Copia del original: `datos/esferas/4608_2_dial.bin`.
+
+### Esferas del Lite3 Pro descargadas (7 de diciembre de 2026, 23:08–23:11)
+- **41304_1_dial.zip = Step Rhythm Core, `wf_30220`**. Estructura clásica (como la de m0tral): `installer/{dsc, so, _res.so, _tn.bin}` + `wf_30220/ezip/{bg 466×466, hour, min, sec}`. Se registra con `wf_clk_step_rhythm_core_register` → `app_clock_register`. Sus 45 importaciones están todas en la v1102 y sus 8 archivos pasan el CRC. **Es la base para las pruebas.**
+- **46141_1_dial.zip = Wild Data, `wf_30432`**. Esfera declarativa: un solo `wf_30432.bin` de 3,4 MB más un `ResId.py` con IDs de recursos, sin `.so`. Usa ZIP64. No sirve como base de código.
+- El zip original va en deflate y cada entrada lleva un campo extra de 36 B (NTFS). `herramientas/rearmar_zip.py` copia en crudo las entradas que no cambian (la ida y vuelta es idéntica) y solo recomprime las reemplazadas. ZIP64 no está soportado.
+- **Regla de tamaño:** `sendDialReq` anuncia `fileSize_KB_del_servidor * 1024`. Conviene que el zip modificado **no supere** ese tamaño (para 41304: unos 146 KB, es decir 149 504 B).
+
+### Prueba p0 para el Lite3 Pro (lista)
+- `pruebas/LITE3_41304_1_dial_p0.zip`: solo cambia `.comment` de `wf_30220.so` (offset 0x3476, fuera de los LOAD que terminan en 0x3470), con su CRC final recalculado. 149 469 B.
+1. Que la esfera Step Rhythm Core **no** esté instalada en el reloj (si lo está, borrarla desde Mibro Fit).
+2. `adb push pruebas/LITE3_41304_1_dial_p0.zip /sdcard/Android/data/com.xiaoxun.xunoversea.mibrofit/files/DCIM/dial/41304_1_dial.zip`
+3. Pulsar Instalar en la ficha de Step Rhythm Core.
+4. Si se instala y funciona, el reloj acepta archivos modificados (con CRC correcto). Si falla, la app borra el archivo de la caché: volver a copiar el original desde `datos/esferas/41304_1_dial.zip`.
+
+### Resultado p0 (7 de diciembre de 2026, 23:15) ✅
+- Se instaló y funciona normal. Log: `datos/logs/instalacion_p0.log`.
+- Se envió nuestro archivo (149 469 B, MD5 de p0), sin volver a descargarlo. **El reloj acepta archivos modificados con el CRC correcto: no hay firma.**
+- **Cómo funciona el SDK de SiFli (v2.1.4):** descomprime el zip en `/data/data/<app>/cache/wf` y **escribe cada archivo en el reloj en la ruta que tiene dentro del zip** (`/dyn/...`), en trozos de 4096 B: primero las imágenes y al final el `.so`, el `_res.so` y el `.dsc`. Le pregunta al reloj el espacio libre (`SPACE_RSP`) con las longitudes reales de los archivos y termina con `EntireEndRsp`.
+  - Por eso los tiles del mapa pueden ir como archivos sueltos en `/dyn/dynamic_app/watchface/wf_N/...` y cargarse por ruta.
+  - ⚠️ Una ruta fuera de la carpeta de la esfera **podría sobrescribir archivos del sistema**. Usar solo `/dyn/dynamic_app/watchface/<nuestro wf>/`.
+
+### p1 (preparada): una pieza del mapa como fondo
+- `pruebas/LITE3_41304_1_dial_p1.zip`: el `..._bg.bin` (ezip, cf=1) se reemplaza por la pieza z17 `1_1` del mapa de la UNA, en **RGB565 sin comprimir con la cabecera de LVGL (cf=4)**, de 466×466 (434 320 B con CRC). El zip ocupa 149 504 B, justo el límite anunciado.
+- La esfera carga el fondo con `lv_img_set_src(ruta)` y el firmware tiene `lv_img_decoder_built_in_*`, que en principio lee cf=4 desde un archivo.
+- Qué se aprende:
+  1. si el decodificador lee RGB565 sin comprimir (así no hace falta ezip);
+  2. el orden de bytes: si los colores salen raros, regenerar con `--swap`.
+- Riesgo esperado: si el decodificador no lo soporta, el fondo debería quedar vacío o negro, no colgarse. El caso de un cuelgue al arrancar no se puede descartar del todo.
+
+### Resultado p1 (7 de diciembre de 2026, 23:22) ✅
+- Se instaló y el reloj muestra **el mapa de la UNA de fondo, con colores correctos** (RGB565 little-endian, **sin** `--swap`), y las agujas funcionan. Log: `datos/logs/instalacion_p1.log`.
+- **No hace falta ezip:** el decodificador del firmware lee imágenes LVGL cf=4 (RGB565 sin comprimir) desde archivo con `lv_img_set_src(ruta)`.
+- El reloj aceptó un archivo de 434 320 B donde el original tenía 75 448 B: el `SPACE_RSP` usa las longitudes reales. El zip seguía en 149 504 B, así que no se ha probado un zip mayor que el tamaño anunciado.
+- Transferencia: unos 23 s para 655 KB en total (≈28 KB/s). Las 13 piezas del mapa en RGB565 ocuparían unos 5,6 MB (≈3,5 min). Para el visor convendrá reducirlo (menos piezas, menor resolución o compresión) y averiguar el espacio libre del reloj.
+- En la foto no se ven los textos digitales de la esfera (hora y pasos en blanco sobre el mapa claro). Es normal.
+
+### p2 (compilada, 7 de diciembre de 2026): código propio
+- Fuente `visor/p2_hola.c`, compilación `make -C visor p2` (Arm GNU Toolchain 15.3), linker script `visor/dlmodule.ld`.
+- Contrato copiado de Step Rhythm Core (desensamblado con `herramientas/anotar_so.py`):
+  - `create(lv_obj_t **raiz)`: el padre es `*raiz`. Se crea una imagen de fondo con `lv_obj_set_click`, `lv_page_glue_obj` y `lv_obj_set_parent_event` a 1, para que los deslizamientos lleguen al sistema. Devuelve 0.
+  - `OPS = {create, pause, resume, destroy}`, 16 B en `.data.rel.ro`.
+- La p2 dibuja el fondo con la pieza del mapa de p1 y encima una etiqueta "UNA - p2 / codigo propio OK". Sin `.bss`, sin tareas y sin lectura de memoria fija.
+- Forma del `.so` (2 940 B con CRC), igual que el original:
+  - solo relocaciones `R_ARM_GLOB_DAT` (23) y `R_ARM_RELATIVE` (4);
+  - HASH SysV;
+  - 3 encabezados de programa (LOAD RX, LOAD RW, DYNAMIC);
+  - entry 0, flags `0x5000400` (hard-float), exporta `module_init`, `module_cleanup` y `_stack`.
+  Se comprobó el desensamblado de todas las llamadas.
+- Paquete: `pruebas/LITE3_41304_1_dial_p2.zip` (144 420 B), con el `wf_30220_res.so` original (aporta `lv_i18n_lang_pack`).
+- ⚠️ Es la primera vez que se ejecuta código nuestro. Tras instalarla, la app activa la esfera (`switchDial`). Si `create` fallara, el reloj podría reiniciarse con esa esfera activa.
+
+### Resultado p2 (7 de diciembre de 2026) ✅
+- Se instaló y se ejecutó: aparece el mapa con la etiqueta, y las manecillas desaparecieron (era lo esperado). El texto se ve tenue porque la etiqueta usa el estilo por defecto.
+- Después se añadió `SUBALIGN(4)` a `.text`/`.rodata` en `dlmodule.ld`, para que `p_align` sea 4 como en los originales. Por eso la p2 que se compila ahora ya no es idéntica byte a byte a la probada. La probada sigue en `pruebas/LITE3_41304_1_dial_p2.zip` (MD5 744bbf2f8cc53826399a116de5aad89d).
+
+### p3 (compilada, 7 de diciembre de 2026): diagnóstico de ubicación
+- Fuente `visor/p3_diag.c`, compilación `make -C visor p3`. `.so` de 4 920 B: 34 GLOB_DAT y 6 RELATIVE, 3 phdrs, `p_align` 4. Se comprobaron en el desensamblado el orden de OPS y todas las llamadas.
+- Estado en `dlmodule_get_user_data` (sin `.bss`). `resume` crea un `lv_task` de 1 s, `pause` lo borra y `destroy` libera los datos del usuario.
+- Identifica el firmware leyendo los bytes del getter de ubicación (`0x4800 0x4770` y el literal de la struct) y el prólogo de la función init NMEA (`b5b0 4d10` y el literal `0x20049764` en +0x44). Si el firmware no coincide, solo muestra "fw desconocido".
+- Lecturas protegidas: un puntero solo se usa si está alineado a 4 y cae en SRAM (0x2000_0000–0x2010_0000) o en PSRAM (0x6000_0000–0x6100_0000). Solo lee, nunca escribe.
+- Pantalla: etiqueta amarilla sobre fondo negro semiopaco que muestra:
+  - firmware y contador;
+  - TEL lat/lon/timestamp (struct+0xC0/+0xB8/+0xB4; ver la corrección en el resultado);
+  - contexto NMEA (`*(0x20049764+4)`) con sus flags (+0x3C);
+  - GPS lat/lon (+0x40/+0x48) y alt, velocidad, rumbo y precisión;
+  - volcado hex de ctx+0x38..+0x67.
+- Paquete: `pruebas/LITE3_41304_1_dial_p3.zip` (145 726 B ≤ 149 504; MD5 de1d064505129e2a3813fd3e517005c8). Todos los CRC dan OK.
+- Uso: primero con el reloj en reposo, para ver si TEL tiene datos del teléfono. Luego al aire libre, con un deporte con GPS activo, para validar los offsets NMEA.
+
+### Resultado p3 (7 de diciembre de 2026, 23:52) ✅
+- Se instaló y se ejecutó. Detectó **fw v1102**, el contador avanza y no hubo reinicios. Log: `datos/logs/instalacion_p3.log`.
+  - Transferencia: 8 archivos en unos 16 s (de `SPACE_RSP` a `EntireEndRsp`), con `blockLength=2048` y `maxDataLen=10240`. Es más rápido que los 28 KB/s estimados antes.
+- **Ubicación del teléfono: funciona sin GPS ni deporte.** El teléfono ya le había mandado al reloj una ubicación válida de Costa Rica.
+  - **Corrección:** `+0xB8` es la **longitud** y `+0xC0` la **latitud**; antes estaban al revés. Ya se corrigió en `wf_mapa.c` y `p3_diag.c`.
+  - `+0xB4` es tiempo Unix en UTC. Mostraba 23:46 hora local, unos minutos antes de mirar la esfera: el teléfono la actualiza solo.
+- **NMEA ctx = 0** en reposo: el GPS propio no está encendido (lo esperado). Falta probarlo durante un deporte al aire libre.
+- La p3 que se compila ahora (con lat/lon en su orden) ya no es idéntica a la probada (MD5 de1d064505129e2a3813fd3e517005c8). Solo cambia el orden en que se muestran.
+
+### p4 (compilada, 8 de diciembre de 2026): visor de mapa
+- Fuente `visor/p4_mapa.c` (sustituye al esqueleto `visor/wf_mapa.c`, que queda obsoleto). Se compila con `make -C visor p4` y se empaqueta con `make -C visor paquete-p4`.
+- **Proyección:** `herramientas/cabecera_mapa.py` genera `visor/mapa_una.h` a partir de `manifest.json`. Es Web Mercator linealizada alrededor del centro de cada nivel, con coordenadas enteras en 1e-7°.
+  - Error de la linealización: menor que 0,012 px. Coincide con la fórmula exacta en las pruebas hechas en el Mac.
+  - Solo usa `__aeabi_dmul`/`__aeabi_d2iz`. La raíz se hace con `vsqrt` (compilado con `-fno-math-errno`).
+- **Pantalla:**
+  - Con la posición del teléfono dentro del mapa: el mapa se centra en ella (limitado a los bordes) y se dibuja un punto azul. Arriba aparece el nivel y "hace N min" (calculado con `time()`).
+  - Sin posición, o con la posición fuera del mapa: el mapa se centra en el campus y se muestra "UNA a X km al <rumbo>".
+  - Un toque corto alterna entre z17 y z16 (`LV_EVENT_SHORT_CLICKED`). Las piezas siguen con glue/parent_event, así que los deslizamientos van al sistema.
+  - Abajo va la atribución "© OpenStreetMap".
+- **Dibujo:** 4 objetos imagen (2×2) que se reposicionan. Una pieza solo se recarga cuando cambia su ruta, y no se redibuja nada si la posición, el nivel y los minutos no cambian. La tarea se ejecuta cada 2 s.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p4.zip`, 1 010 254 B, MD5 fc5960190e3e87f51bac11fc972949aa.
+  - Contiene la esfera original con su fondo original y nuestro `.so` (6 616 B: 45 GLOB_DAT y 4 RELATIVE).
+  - Añade 13 piezas `ezip/m<z>_<col>_<fila>.bin` (RGB565 cf=4 con CRC). `rearmar_zip.py` ahora acepta `+RUTA=archivo` para añadir entradas.
+  - En el reloj ocupa unos 5,9 MB descomprimido.
+- **Espacio:** la respuesta de inicio del SDK dice `blockLength=2048, blockLeft=5654`, unos 11,6 MB libres con la p3 instalada. El reloj comprueba el espacio (`SPACE_RSP`) antes de recibir.
+- ⚠️ **Lo nuevo y no probado:**
+  - Un zip unas 7 veces mayor que el tamaño anunciado por `sendDialReq`. Si se rechaza, la transferencia falla y la app borra la caché.
+  - Unos 2,5 min de transferencia.
+  - Archivos nuevos dentro de `ezip/`.
+  - `lv_obj_create` como marcador, eventos de toque y `time()`.
+
+### Resultado p4 (8 de diciembre de 2026, 00:09) ✅
+- Se instaló y funciona. Log: `datos/logs/instalacion_p4.log`.
+- **Transferencia:** el zip de 1 MB, unas 7 veces el tamaño anunciado, se aceptó sin problemas.
+  - Pasaron 21 archivos (5,9 MB) en 118 s (de `SPACE_RSP` a `EntireEndRsp`), unos 50 KB/s.
+  - El aviso "蓝牙断开了" que aparece después es el cierre normal de la conexión del SDK (status=0).
+  - `blockLeft=5654` salió igual que en la p3, también con la esfera borrada antes, así que es coherente con que sea el espacio libre.
+- **Funciona en el reloj:**
+  - las piezas sueltas por ruta y la composición 2×2 sin costuras visibles (en z17 la ventana cruza 4 piezas);
+  - las etiquetas con estilo;
+  - el toque corto para cambiar de nivel (se vieron z16 y z17);
+  - el aviso "fuera del mapa / UNA a 9.1 km al NO", que coincide con el cálculo del Mac.
+- **Falta probar:** el punto azul dentro del campus y "hace N min" (`time()`), que solo se ven con la posición dentro del mapa.
+
+### Cómo y cuándo manda el teléfono su ubicación (8 de diciembre de 2026)
+- **App (Mibro Fit 1.6.19):** `DeviceOrderBiz2.sendPhoneLocation(lat, lon)` manda la orden 78 (0x4E) con 22 bytes:
+  - `88 01 | 4E 00 | u32 tiempo UTC | lon (i16 grados + u32 |fracción|×1e6) | lat (ídem) | signo lon | signo lat`;
+  - el tiempo y el orden lon/lat coinciden con la struct (+0xB4, +0xB8 lon, +0xC0 lat).
+- **Cuándo la manda:** solo la llama `DeviceTraceAssistUtils`, cuando el reloj envía la orden 78 con el byte `[4]` a 1. Entonces la app arranca su localización (`LOCATION_TYPE_SPORT_DEVICE_ASSIST`) y reenvía **cada fijación** hasta recibir un 0, perder la conexión BLE o apagarse el Bluetooth.
+- **Firmware v1102:**
+  - `mbr_ble_gps_send_phone_loc_req(on)` está en **0x1016D888** (no exportada). Si hay conexión, arma `05 88 01 4E 00 <on>` (literal 0x4E018805 en +0x6C) y devuelve 1; si no, devuelve 0.
+  - Solo la llama el envoltorio 0x100DE574 (estado en 0x200541F8, bit 0x2000 = pedido), y a este solo lo llama el módulo de deportes (0x1017AB4A…0x1017BAF0).
+  - Es decir, **el reloj pide la ubicación del teléfono únicamente durante un deporte con GPS**. Por eso TEL tenía un dato anterior.
+  - No se encontró la función equivalente en la v1099 (sus `bl` relativos cambian).
+
+### p5 (compilada, 8 de diciembre de 2026): mapa de Plaza Víquez + petición de ubicación
+- **Mapa** `mapas/plaza_viquez` ("Plaza Viquez"): bbox -84.0806 9.9193 -84.0726 9.9273.
+  - z16: 2×2 piezas en RGB565.
+  - z17: 2×3 piezas con **paleta de 256 colores** (`LV_IMG_CF_INDEXED_8BIT`, cf=10: 256 × BGRA y luego un índice por píxel; 218 188 B por pieza, la mitad). Esto **no está probado**: si z17 sale en blanco, el decodificador no lo acepta desde archivo.
+  - `generar_tiles.py` acepta ahora `--indexado Z...` y `--nombre`. `cabecera_mapa.py` emite `MAPA_NOMBRE`.
+- **Fuente** `visor/p5_mapa.c` (derivada de p4):
+  - En `resume` llama `pedir(1)`, y cada 60 s mientras no lleguen datos de menos de 20 s. En `pause` llama `pedir(0)`.
+  - Solo hace la llamada si la struct es la de la v1102 y si coinciden los bytes 0xB570/0x4605 en +0/+2, 0x2006 en +0x14 y el literal en +0x6C. Si no, muestra "fw sin peticion".
+  - Si la función devuelve 0, muestra "BLE sin conexion".
+  - La antigüedad se muestra en segundos cuando es menor que 2 min.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p5.zip`, 1 082 819 B, MD5 aefade0e2815a6c1778d3971d859cd6f. Son 18 archivos y 3,3 MB descomprimido; todos los CRC dan OK.
+- ⚠️ Primera vez que se **llama a una función interna** del firmware. Efecto secundario: mientras la esfera está visible, el teléfono usa su GPS (consume batería). Falta comprobar en logcat que `pause` corta la petición al apagarse la pantalla ("App停止记录手表轨迹").
+
+### Resultado p5 (8 de diciembre de 2026, 00:23) ✅ (con un fallo menor)
+- Se instaló en unos 81 s. Log: `datos/logs/instalacion_p5.log`.
+- **Mapa de Plaza Víquez:** se ve el punto azul en la posición del teléfono, en z16 y en z17.
+- **La paleta de 256 colores (cf=10) funciona leída desde archivo.** Se ve igual que RGB565 y ocupa la mitad. Se puede usar para todas las piezas.
+- **La petición de ubicación funciona.** Cada vez que la esfera se hace visible, la app registra una petición de ubicación "fused" (BALANCED, cada 3 s) y escribe al reloj un paquete de 22 B (`onWriteCharacteristic ... length=22`). Cuando la esfera se pausa, la app la quita.
+  - Escrituras de 22 B: 00:23:37, 00:24:07, 00:26:01, 00:26:37, 00:28:58, 00:29:28 y 00:30:40, en ventanas de 0,1 a 10 s que coinciden con la pantalla encendida.
+  - Es decir: `pause` corta la petición al apagarse la pantalla, así que el teléfono no queda con el GPS encendido. Normalmente llega una fijación por cada vez que se enciende la pantalla.
+  - La app no deja nada en logcat para esto (`XunLogUtil` no escribe ahí). Se vio por `LocationManagerService` y `BtGatt`.
+- ❌ **Nunca apareció "hace N s"**, porque `time()` no es comparable con el tiempo UTC del teléfono (quizá es hora local, o devuelve otra cosa). La p6 lo corrige.
+
+### p6 (compilada): p5 + antigüedad con `rt_tick_get`
+- La antigüedad se mide desde que el reloj ve cambiar el tiempo de la ubicación (`rt_tick_get`, `rt_tick_from_millisecond(1000)` = ticks/s). Un dato anterior a abrir la esfera se marca como "(dato viejo)".
+- Muestra `dt = time() - tiempo_tel` para averiguar qué devuelve `time()`. Si sale ≈ -21600, es hora local (UTC-6).
+- Paquete: `pruebas/LITE3_41304_1_dial_p6.zip`, 1 082 984 B, MD5 12f6c91b73318fda6be0a7245bfd66ca. Todos los CRC dan OK.
+
+### Resultado p6 (8 de diciembre de 2026, 00:36) ✅
+- Se instaló en unos 98 s. Log: `datos/logs/instalacion_p6.log`. Muestra "hace 4 s" / "hace 8 s": la antigüedad con `rt_tick_get` funciona.
+- **`dt = -21596 s`: `time()` del reloj da la hora LOCAL (UTC-6)**, no UTC. Las marcas de la app son UTC. Para comparar, hay que sumar el huso o usar `rt_tick_get`.
+- **Cada petición trae una sola ubicación.**
+  - La app pide actualizaciones continuas: `SystemLocationClientImpl` con `isOnce=false` para `SPORT_DEVICE_ASSIST`, cada 3 s y a 0 m.
+  - Pero la petición se quita entre 30 y 350 ms después de cada escritura de 22 B. Pasó en p5 (00:24:07.376 → .404, 00:29:28.557 → .911) y en p6 (00:36:43.370 → .409).
+  - Lo más probable es que el firmware mande el 0 al recibir la ubicación cuando no hay deporte en curso.
+  - Consecuencia: la frecuencia la marca la esfera. Con p5/p6 hay una ubicación al encender la pantalla y otra cada 60 s. Para seguir el movimiento, hay que volver a pedir cada pocos segundos.
+
+### p7 (compilada, 8 de diciembre de 2026): varios mapas + seguimiento
+- **Mapas regenerados** (desde la caché de OSM, sin descargas nuevas) con **paleta de 256 colores en todos los niveles**: `mapas/una_omar_dengo` (nombre "UNA") y `mapas/plaza_viquez`.
+  - ⚠️ Desde ahora `make paquete-p4/p5/p6` generaría piezas con paleta. Los paquetes probados están en `pruebas/`.
+- **`cabecera_mapa.py --multi`** genera `visor/mapas_p7.h` con `NIVELES_i[]` y `MAPAS[]` (`mapa_t`: nombre, letra, niveles, centro, m/1e-7° de lon). El mapa i usa las piezas `ezip/<letra><z>_<col>_<fila>.bin` (letra a, b…).
+- **Fuente `visor/p7_mapa.c`:**
+  - Usa el primer mapa que contenga la posición en algún nivel; si ninguno la contiene, el más cercano, con el aviso "fuera del mapa / <nombre> a X km al <rumbo>". Al cambiar de mapa se pasa al nivel más detallado.
+  - Vuelve a pedir la ubicación cada 8 s mientras la esfera está visible, si la última tiene 6 s o más. `pause` manda el 0.
+  - La antigüedad se mide solo con `rt_tick_get`; se quitó la línea `dt`. Arriba se muestra "<mapa> z<n>" y "hace N s".
+  - Probado en el Mac: Plaza Víquez → dentro de "Plaza Viquez"; 10.0, -84.11 → dentro de "UNA"; puntos intermedios → el mapa más cercano.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p7.zip`, 1 651 975 B, MD5 ac9fcb74bddb8a0290280eb386be62a2.
+  - 31 archivos (23 piezas de 218 188 B), 5,3 MB en el reloj. Todos los CRC dan OK.
+  - `.so` de 47 GLOB_DAT y 8 RELATIVE (OPS, `MAPAS` → nombres y niveles), sin `.bss`.
+
+### Brújula del reloj (v1102, funciones EXPORTADAS)
+- `mbr_app_sensor_open_mag_from_wface(on)` está en 0x1015FA41 y está pensada para esferas: enciende o apaga el magnetómetro (sensor 5, con 0x100FA2F0 / 0x100F9E94).
+- `int mbr_app_sensor_get_compass_data(c[16])` está en 0x1015F9B9. Si el dato es válido (byte +0x1C de 0x2004AAE4), copia 16 B desde 0x2004AAE4+0x20 y devuelve 1:
+  - `+0` float azimut en grados;
+  - `+0xC` int precisión 0..3.
+  - Así lo imprime el propio firmware: `"azimuth: %d\naccuracy: %d"` en 0x10040530, y usa otro color si la precisión es ≤ 2.
+- Existe también `mbr_app_sensor_open_baro_from_wface` (barómetro).
+
+### p8 (compilada, 8 de diciembre de 2026): solo Plaza Víquez + flecha con brújula
+- Se quitó el mapa de la UNA (`MAPAS_p8` = solo `mapas/plaza_viquez`; sus piezas pasan a ser `a16_*`/`a17_*`). Los archivos de la UNA siguen en `mapas/` porque los paquetes p1–p7 dependen de ellos.
+- **Flecha estilo minimapa:** `herramientas/flecha.py` genera `visor/flecha.h`, un chevron azul con borde blanco y sombra de 44×44, en `LV_IMG_CF_TRUE_COLOR_ALPHA` (RGB565 LE + alfa, 5 808 B) como `lv_img_dsc_t` dentro del `.so`.
+  - Va incrustada porque LVGL 7 solo rota imágenes completas en memoria.
+  - La flecha gira con `lv_img_set_angle` y el pivote en el centro; el mapa queda con el norte arriba.
+- **Fuente `visor/p8_mapa.c`** (derivada de p7):
+  - La tarea corre cada 250 ms: lee la brújula y gira la flecha si el cambio es mayor de 1,5°. Cada 2 s actualiza posición, texto y petición.
+  - Magnetómetro encendido en `resume` y apagado en `pause`.
+  - Sin datos de brújula se dibuja el punto azul. Con precisión ≤ 1 se muestra "calibra la brujula".
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p8.zip`, 983 273 B, MD5 3108d8d027ff4e7dd8455deb403c7ed4. Son 18 archivos (2,5 MB en el reloj) y todos los CRC dan OK. El `.so` ocupa 14 056 B.
+- **Sin probar:** imagen con alfa rotada en este LVGL, comportamiento del magnetómetro abierto desde una esfera, y si el azimut necesita corrección de declinación (en Costa Rica es de unos -1°, despreciable).
+
+### Resultado p8 (8 de diciembre de 2026, 08:54) ✅
+- Se instaló en 77 s. Log: `datos/logs/instalacion_p8.log`, sin cierres ni ANR de la app.
+- **La flecha gira con la brújula:** la imagen ARGB incrustada se rota bien con `lv_img_set_angle`, y `mbr_app_sensor_open_mag_from_wface` + `get_compass_data` funcionan desde una esfera.
+- **Peticiones de ubicación:** entre 08:54 y 08:57 hubo 15 peticiones, cada 8 a 12 s mientras la esfera estaba visible, y 8 escrituras de 22 B.
+  - Cuando no llega ninguna ubicación, la petición se cierra a los 10 s, quizá por un tiempo límite del firmware.
+  - Con el teléfono quieto, el proveedor "fused" (BALANCED) entregó ubicaciones nuevas más o menos cada 30 s (08:56:34, 08:57:04, 08:57:34).
+  - Es decir: en reposo, la posición se refresca cada ~30 s. Al moverse debería ser más rápido; falta probarlo.
+
+### p9 (compilada, 8 de diciembre de 2026): z17 + z18 y cono de visión
+- **Mapa `mapas/viquez_cerca`** ("Plaza Viquez"), mismo bbox que `plaza_viquez`, con paleta de 256 colores en todo. **Se quitó z16.**
+  - z17: 2×3 piezas.
+  - z18: 4×5 piezas (88 tiles de OSM descargados a 1/s y guardados en la caché).
+  - La esfera empieza en z18; un toque alterna entre z17 y z18. En el Mac, la posición del teléfono cae dentro en los dos niveles (z18 px 1004,1210).
+- **Cono de visión:** `flecha.py --cono 70 --radio 85` (alfa 190 junto a la flecha, degradado `(1-r/R)^0.6`) genera `visor/flecha_cono.h`, una sola imagen ARGB de 170×170 (86 700 B) con el cono debajo de la flecha. Gira entera con la brújula. Vista previa a escala real revisada sobre una pieza de z18.
+- **Fuente `visor/p9_mapa.c`** (p8 con `mapas_p9.h` y `flecha_cono.h`). `.so` de 94 948 B (LOAD RX 0x16EDC), sin `.bss`.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p9.zip`, 1 753 250 B, MD5 34b0b6dc46ec21ea31cd552f1e1d4222. Son 34 archivos (26 piezas) y 6,05 MB en el reloj. Todos los CRC dan OK.
+- ⚠️ **Sin probar:** un `.so` de 95 KB (antes 14 KB) y el costo de rotar una imagen de 170×170 sobre piezas leídas de archivo, en lo que respecta a fluidez y batería.
+
+### Resultado p9 (8 de diciembre de 2026, 09:23) ✅
+- Se instaló en unos 3 min (SPACE_RSP 09:20:38 → EntireEndRsp 09:23:38). Log: `datos/logs/instalacion_p9.log`, sin cierres ni ANR.
+- Funcionan los niveles z17/z18 y el cono de visión que gira con la brújula. El `.so` de 95 KB carga sin problemas.
+
+### p10 (compilada, 8 de diciembre de 2026): diagnóstico de almacenamiento (solo lectura)
+- **Fuente `visor/p10_almacen.c`.** `.so` de 7 192 B sin `.bss`, con 43 importaciones, todas exportadas (`lv_i18n_lang_pack` viene de `wf_30220_res.so`). El compilador añadió `strlen`/`memset`, que también están exportadas.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p10.zip` (`make paquete-p10`), 146 962 B, MD5 1aeeb7fdfd7067f8421b6ce9335e5d71. Es la esfera original con nuestro `.so` y sin piezas de mapa.
+- **Qué hace:**
+  1. `statfs()` en `/ /dyn /images /images_fs /fonts /language /music /ring /nvm /sys /app_config /ramfs`, una por ciclo. Muestra libre / total y el tamaño de bloque. Las particiones con los mismos números se marcan `= /otra`.
+  2. Recorre `/dyn` entero con `opendir`/`readdir`, pocas entradas por ciclo de 40 ms. El tamaño sale de `open` + `lseek(fin)` + `close`. Suma por carpeta de primer nivel y por cada esfera de `dynamic_app/watchface/<id>`.
+  3. Un toque cambia de vista: particiones → `/dyn` por carpeta → esferas. También escribe todo con `rt_kprintf`, que va a la consola del reloj y no al logcat.
+- **Firmas verificadas en el desensamblado:**
+  - `statfs` (0x101d9c11) llama a `dfs_statfs` (0x10121670), que hace `fs->ops->statfs(fs, buf)`; `buf` = {`f_bsize`, `f_blocks`, `f_bfree`, …}.
+  - `readdir` avanza con `ldrh [dirent+2]`, así que `dirent` = {u8 `d_type`, u8 `d_namlen`, u16 `d_reclen`, `d_name`}.
+- **Qué hay que leer en la foto:** el libre de `/dyn`, que es el límite real para mapas, y cuánto ocupan las otras esferas instaladas.
+
+### Resultado p10 (8 de diciembre de 2026, 10:10) ✅
+- Se instaló en 19 s (290 KB, entireStart 10:09:43 → EntireEndRsp 10:10:02). Log: `datos/logs/instalacion_p10.log`, sin cierres ni ANR.
+- `statfs`, `opendir`, `readdir`, `open` y `lseek` funcionan desde una esfera. Los resultados están en "Almacenamiento del reloj".
+- Fallo menor: la vista de particiones no cabe en la pantalla redonda, y se cortan el título y la línea de `/`.
+
+### Escalera de pruebas
+- ~~p0~~ hecho ✅
+- ~~p1: cambio visible~~ hecho: fondo = pieza del mapa ✅
+- ~~p2: esfera propia mínima~~ hecho ✅
+- ~~p3: diagnóstico de ubicación~~ hecho ✅ (teléfono OK; GPS propio pendiente de prueba al aire libre)
+- ~~p4: visor de mapa~~ hecho ✅ (falta verlo con la posición dentro del campus)
+- ~~p5: Plaza Víquez, paleta de 256 colores y petición de ubicación~~ hecho ✅ (la antigüedad no se mostraba)
+- ~~p6: antigüedad con `rt_tick_get` + diagnóstico de `time()`~~ hecho ✅ (`time()` = hora local; una ubicación por petición)
+- p7: UNA + Plaza Víquez con paleta, petición cada 8 s. Instalada OK; el seguimiento en movimiento queda sin probar.
+- ~~p8: solo Plaza Víquez + flecha orientada por la brújula~~ hecho ✅
+- ~~p9: z17 + z18 y cono de visión~~ hecho ✅
+- ~~p10: diagnóstico de almacenamiento~~ hecho ✅ (`/dyn` = 14,6 MiB, con 14,0 libres)
+
+## Almacenamiento del reloj (8 de diciembre de 2026)
+- **Medido con la p10 (8 de diciembre de 2026, 10:10):** `blockLeft` **SÍ es el espacio libre de `/dyn`** en bloques de 2 KiB, medido con la esfera anterior ya borrada.
+  - En la p10 dio `blockLeft=7368` = 14,39 MiB. Cuadra con statfs: 14,6 MiB de total menos los 210 KiB de `/dyn/mibro`, lo único que había.
+  - En p0–p9 salía siempre 5654 (11,04 MiB) porque se instalaba siempre sobre un reloj sin otra esfera. La "corrección" anterior, que decía que no era el espacio libre, estaba equivocada.
+  - Hasta la p9 había unos 3,35 MiB ocupados que ya no están. No se sabe qué eran: quizá un archivo de `ota_res_diff`/`debug` que el sistema borró, o restos de una esfera.
+- **Flash NAND con FAT** (elm FatFs sobre "FAL MTD NAND"), dividida en **particiones fijas**. Rutas en el firmware:
+  - `/dyn`: esferas (`dynamic_app/watchface`), `gui_tool`, `mibro`, `ota_res_diff`, `debug`;
+  - `/images`, `/images_fs/dynamic_bg`, `/fonts`, `/language`;
+  - `/music`, `/ring/long`, `/ring/short`;
+  - `/nvm`: historial de actividad, pulso, sueño y deportes;
+  - `/sys`, `/app_config`, `/ramfs`.
+- Desactivar funciones del sistema no agranda `/dyn`: cada partición tiene un tamaño fijo, y cambiarlo exige reflashear el firmware (prohibido sin un volcado de respaldo).
+- Dentro de `/dyn`, lo único liberable de forma segura son las **otras esferas instaladas** (borrándolas desde Mibro Fit). `ota_res_diff` y `debug` podrían ocupar espacio, pero borrarlos a mano es arriesgado.
+- **Particiones medidas (p10, statfs; libre / total; bloque de 2048 B):**
+
+  | Montaje | Libre / total | Notas |
+  |---|---|---|
+  | `/` | ?,4 MiB / 24,4 MiB | Comparte FS con `/images`, `/images_fs`, `/fonts`, `/language`, `/ring` y `/app_config`. El primer dígito del libre quedó fuera de pantalla. |
+  | `/dyn` | 14,0 MiB / 14,6 MiB | Con la p10 instalada. **Presupuesto real para mapas: unos 13,5 MiB** (la p9 usaba 6,05 MB). |
+  | `/music` | 4,2 MiB / 4,4 MiB | |
+  | `/nvm` | 332 KiB / 2,6 MiB | |
+  | `/sys` | 258 KiB / 304 KiB | |
+  | `/ramfs` | 3,0 MiB / 3,4 MiB | En RAM: no persiste, pero hay unos 3 MiB de RAM libres ahí. |
+
+- **Contenido de `/dyn` (p10):** 494 KiB en 9 archivos y 13 carpetas.
+  - `mibro`: 210 KiB (1 archivo).
+  - `watchface/installer`: 52 KiB (4 archivos).
+  - `watchface/wf_30220`: 230 KiB (4 archivos).
+  - `gui_tool`, `ota_res_diff` y `debug` están vacías o no existen.
+
+## Investigación: mapa completo sin descargar zonas (8 de diciembre de 2026)
+**Problema del ráster.**
+- Con paleta de 256 colores, 1 pieza de 466 px pesa 218 KB y en z17 cubre unos 0,3 km². Eso da unos 730 KB/km² en z17 y unos 2,9 MB/km² en z18; Plaza Víquez (1 km²) en z17+z18 ya ocupa 5,7 MB.
+- El reloj tiene unos 11,6 MB libres. Solo la GAM (~1 300 km²) en z17 necesitaría ~1 GB.
+- Ni con ezip (≈4× más compacto) cabe una ciudad en z16–z18. El ráster sirve solo para zonas pequeñas.
+
+**Alternativa: mapa vectorial dibujado en el reloj.**
+- Extracto de OSM de Geofabrik: `datos/osm_pbf/costa-rica-latest.osm.pbf` (39 MB, 7 de diciembre de 2026). Medido con `herramientas/medir_vectorial.py` (pyosmium).
+  - Douglas-Peucker a 1,5 m.
+  - Formato compacto: clase + n.º de puntos varint; primer punto en 2×int32; deltas zigzag-varint en 1e-6° (≈0,11 m).
+
+| Zona | km² | Todo | Sin edificios |
+|---|---|---|---|
+| Plaza Víquez | 1 | 38 KB | 4 KB |
+| San José centro (5×5 km) | 25 | 0,41 MB | 0,13 MB |
+| GAM | ~1 340 | 3,2 MB | 1,8 MB |
+| Costa Rica completa | ~338 000 | 13,6 MB | 8,9 MB |
+
+  - Incluye calles, vías principales, senderos, agua, parques y tren, con los nombres de calle (GAM: 6 142 nombres, 102 KB).
+  - El vectorial es **unas 150 veces más compacto** que el ráster de z17+z18. **Toda la GAM con edificios (3,2 MB) cabe**, y Costa Rica entera sin edificios casi cabe (8,9 MB).
+- **El firmware lo permite** (funciones exportadas):
+  - `lv_canvas_*`: `draw_line`, `draw_polygon`, `draw_text`, `set_palette`, `fill_bg`;
+  - `lv_line_*` y `lv_draw_rect/triangle/px`;
+  - archivos POSIX: `open/read/lseek/close/stat`, y `statfs` para ver el espacio libre;
+  - memoria: `malloc/rt_malloc/app_cache_alloc`.
+  - Por lo que se ve en los exports, `lv_draw_line` no está exportada.
+- **Cómo sería:**
+  - Un archivo binario con rejilla espacial (celdas de ~500 m con índice) en `wf_30220/`.
+  - La esfera carga solo las celdas visibles y dibuja en un canvas (con paleta de 4 u 8 bits para ahorrar RAM: 466² × 1 B = 217 KB, o 4 bits = 109 KB).
+  - Zoom continuo (no solo z17/z18), nombres de calle horizontales, con la flecha y el cono encima.
+- **Riesgos y por medir:**
+  - RAM disponible para el canvas.
+  - Tiempo de dibujo (cientos de líneas por pantalla en un Cortex-M33).
+  - Velocidad de lectura de `/dyn`.
+  - El estilo será más simple que el de OSM.
+- **Otra opción descartada por ahora:** que el teléfono descargue piezas alrededor de la posición y las mande al reloj con el SDK de SiFli desde una app propia. Seguiría siendo "descargar zonas", depende de la conexión y exige escribir una app de Android.
+
+### Investigación: usar una API de mapas (que el teléfono haga el trabajo)
+- El reloj no tiene internet. Cualquier API la tendría que llamar **una app propia en el teléfono**, con este flujo:
+  1. la app lee la ubicación;
+  2. pide una imagen de 466×466 a una API de mapas estáticos (Mapbox Static Images, MapTiler, Geoapify, Google Static) o la dibuja ella misma con MapLibre;
+  3. la convierte al formato del reloj;
+  4. la **manda por Bluetooth**.
+- **Cuello de botella, el paso 4:**
+  - El único canal de archivos conocido es el SDK de SiFli (`com.sifli.watchfacesdk.SFWatchfaceFilePushManager`, v2.1.4). Va incluido en Mibro Fit; no se encontró publicado (búsqueda web sin resultados), y jadx no generó sus clases.
+  - Usarlo en otra app implica extraerlo del APK de Mibro Fit, o reimplementar su protocolo a partir de los logs (inicio con versión 3 y bloques de 2048, `SPACE_RSP`, trozos de 4096 B, `EntireEnd`).
+  - El SDK abre su propia conexión BLE para cada envío y la cierra al terminar (visto en los logs), así que en principio convive con la conexión de Mibro Fit.
+  - Sin probar: si el reloj acepta archivos sin el `sendDialReq` previo de Mibro, y si un envío reinicia o cambia la esfera.
+- **Costo por imagen:**
+  - 218 KB con paleta de 256 colores, unos 5 s a ~40 KB/s. En ezip quizá 40–80 KB (1–2 s).
+  - Mibro Fit ya convierte PNG→ezip en el teléfono con `com.sifli.ezip.sifliEzipUtil.pngToEzip(png, "rgb565", 0, 1, tipoPlaca)`, una librería nativa del APK que usa para la esfera de foto (`CustomDialPushBiz3`).
+- **APIs:**
+  - Mapbox Static Images: según un resumen externo, gratis hasta 50 000 peticiones/mes; imágenes de hasta 1280 px.
+  - MapTiler: tiene plan gratis con mapas estáticos, para uso personal o no comercial, con su logo visible.
+  - Geoapify: 3 000 créditos/día gratis; no se confirmó cuánto cuesta un mapa estático.
+  - Todas piden clave de API e internet en el teléfono.
+- **Comparación con el vectorial en el reloj:** el vectorial no necesita internet ni clave, cubre toda la GAM con 3,2 MB y no transmite nada al moverse. A cambio, dibuja en el reloj y su estilo es más simple.
+
+## Mapa
+- Tiles: `mapas/una_omar_dengo/` (campus Omar Dengo, Heredia), z16 de 2×2 y z17 de 3×3 piezas de 466 px. bbox -84.1140, 9.9960, -84.1060, 10.0040. Caché de OSM en `datos/osm_cache`.
+- OSM bloqueó el primer User-Agent con una imagen "Access blocked" servida con HTTP 200. Revisa visualmente los tiles nuevos.
+
+## Formato de las esferas (verificado con wf_50231)
+- Estructura del zip: `dyn/dynamic_app/watchface/installer/{wf_N.so, wf_N_res.so, wf_N_tn.bin, wf_N.dsc}` y `dyn/dynamic_app/watchface/wf_N/ezip/*.bin`.
+- **CRC:** en todos los archivos (incluido el `.dsc`), los últimos 4 bytes son el CRC-32/MPEG-2 (little-endian) de todo lo anterior. La herramienta es `herramientas/crc_mpeg2.py`; los 6 archivos de la esfera dan OK.
+- Los `.so` son ELF DYN compilados con GCC 8.2.1, ARMv8-M Mainline, FPv5 SP y hard-float.
+- **Contrato de entrada** (sacado del desensamblado):
+  - `module_init` reserva el gestor de recursos (44 B), carga el idioma y llama a `<registro>()`.
+  - `<registro>` llama a `app_clock_register("wf_N", titulo, &ops, 0)`, donde `ops = {create, pause, resume, destroy}`.
+  - `create` arma la UI con LVGL 7. `pause` y `resume` paran y relanzan el `lv_task`. `destroy` se desuscribe y libera los datos del usuario.
+- `lv_i18n_lang_pack` no lo da el firmware sino `wf_N_res.so`.
+- Las imágenes se cargan con `lv_img_set_src(img, "/dyn/dynamic_app/watchface/wf_N/ezip/xxx.bin")`. Cabecera ezip: lv_img_header (4 B) + tamaño (BE).
+- El `.dsc` (76 B) contiene los nombres de los archivos y un CRC. El resto de su formato no se ha estudiado.
+
+## Pendiente
+- [ ] Descargar una esfera para el GS (466×466) en Mibro Fit y localizar su caché en el teléfono.
+- [ ] Averiguar qué servicio o ID de datos publica la ubicación (desensamblar alrededor de `gps_loc` y `datas_register`).
+- [ ] Conseguir `ezip` para macOS/Linux (SDK de SiFli) o usar `ezip.exe` del repo de m0tral.
+- [ ] Estudiar el formato del `.dsc` y escribir un script que empaquete el zip.
+- [x] Instalar el toolchain y compilar `visor/` (p2 y p3).
+- [ ] Validar los offsets NMEA con la p3 durante un deporte al aire libre.
+- [x] Visor con el contrato real: `visor/p4_mapa.c`.

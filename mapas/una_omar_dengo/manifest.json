@@ -1,0 +1,29 @@
+{
+  "atribucion": "© OpenStreetMap contributors (ODbL)",
+  "pieza": 466,
+  "niveles": [
+    {
+      "z": 16,
+      "formato": "i8",
+      "origen_px_mundo": [
+        4468474,
+        7919670
+      ],
+      "cols": 2,
+      "filas": 2,
+      "metros_por_px_ecuador": 2.3886571337890623
+    },
+    {
+      "z": 17,
+      "formato": "i8",
+      "origen_px_mundo": [
+        8936948,
+        15839806
+      ],
+      "cols": 3,
+      "filas": 3,
+      "metros_por_px_ecuador": 1.1943285668945312
+    }
+  ],
+  "nombre": "UNA"
+}

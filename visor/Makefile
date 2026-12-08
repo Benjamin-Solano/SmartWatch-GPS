@@ -1,0 +1,120 @@
+# Compila esferas (dlmodules de RT-Thread) para el Mibro Watch Lite3 Pro (SF32LB551, fw v1102).
+# Reproduce la forma de los .so originales (GCC 8.2): ARMv8-M Mainline, FPv5 SP hard-float,
+# -fPIC con llamadas vía GOT (solo relocaciones GLOB_DAT/RELATIVE, sin PLT), HASH SysV,
+# 3 encabezados de programa (ver dlmodule.ld), sin .symtab, CRC-32/MPEG-2 al final.
+#
+#   make p2         -> build/p2/wf_30220.so   (prueba p2: código propio sobre Step Rhythm Core)
+#   make p3         -> build/p3/wf_30220.so   (prueba p3: diagnóstico de ubicación)
+#   make p4         -> build/p4/wf_30220.so   (prueba p4: visor de mapa)
+#   make paquete-p4 -> ../pruebas/LITE3_41304_1_dial_p4.zip (esfera original + nuestro .so + piezas del mapa)
+#   make p5 / paquete-p5 -> igual con el mapa de Plaza Víquez y la petición de ubicación al teléfono
+#   make p6 / paquete-p6 -> p5 + antigüedad medida con rt_tick_get y diagnóstico de time()
+#   make p7 / paquete-p7 -> varios mapas (UNA + Plaza Víquez, paleta de 256 colores) y petición cada 8 s
+#   make p8 / paquete-p8 -> solo Plaza Víquez + flecha orientada por la brújula del reloj
+#   make p9 / paquete-p9 -> Plaza Víquez z17+z18 + flecha con cono de visión
+#   make p10 / paquete-p10 -> diagnóstico de almacenamiento (statfs de particiones + recorrido de /dyn)
+#   make verificar  -> analiza las importaciones contra datos/v1102/exports_hcpu.tsv
+#   make clean
+
+CC      := arm-none-eabi-gcc
+STRIP   := arm-none-eabi-strip
+PY      := python3 -I
+CFLAGS  := -mcpu=cortex-m33 -mthumb -mfpu=fpv5-sp-d16 -mfloat-abi=hard -Os \
+           -fPIC -mlong-calls -fno-plt -ffunction-sections -fdata-sections -fno-common \
+           -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-math-errno -Wall -Wextra
+LDFLAGS := -shared -nostdlib -nostartfiles -Wl,--gc-sections -Wl,--hash-style=sysv \
+           -Wl,--build-id=none -Wl,-z,max-page-size=4 -Wl,-T,dlmodule.ld
+EXPORTS := ../datos/v1102/exports_hcpu.tsv
+
+BASE    := ../datos/esferas/41304_1_dial.zip
+EZIP    := dyn/dynamic_app/watchface/wf_30220/ezip
+
+p2: build/p2/wf_30220.so
+p3: build/p3/wf_30220.so
+p4: build/p4/wf_30220.so
+p5: build/p5/wf_30220.so
+p6: build/p6/wf_30220.so
+
+mapa_una.h: ../mapas/una_omar_dengo/manifest.json ../herramientas/cabecera_mapa.py
+	$(PY) ../herramientas/cabecera_mapa.py $< > $@
+mapa_viquez.h: ../mapas/plaza_viquez/manifest.json ../herramientas/cabecera_mapa.py
+	$(PY) ../herramientas/cabecera_mapa.py $< > $@
+
+build/p4/wf_30220.so: mapa_una.h
+build/p5/wf_30220.so build/p6/wf_30220.so: mapa_viquez.h
+
+# Paquete: esfera original + nuestro .so + piezas <z>/<col>_<fila>.bin del mapa como
+# ezip/m<z>_<col>_<fila>.bin con el CRC Mibro al final.
+paquete-p4: P := p4
+paquete-p4: MAPA := ../mapas/una_omar_dengo
+paquete-p5: P := p5
+paquete-p5: MAPA := ../mapas/plaza_viquez
+paquete-p6: P := p6
+paquete-p6: MAPA := ../mapas/plaza_viquez
+paquete-p6: build/p6/wf_30220.so
+paquete-p4: build/p4/wf_30220.so
+paquete-p5: build/p5/wf_30220.so
+paquete-p4 paquete-p5 paquete-p6:
+	mkdir -p build/piezas_$(P)
+	for f in $(MAPA)/*/*.bin; do z=$$(basename $$(dirname $$f)); \
+	  cp $$f build/piezas_$(P)/m$${z}_$$(basename $$f); done
+	for f in build/piezas_$(P)/*.bin; do $(PY) ../herramientas/crc_mpeg2.py anadir $$f > /dev/null; done
+	$(PY) ../herramientas/rearmar_zip.py $(BASE) ../pruebas/LITE3_41304_1_dial_$(P).zip \
+	  dyn/dynamic_app/watchface/installer/wf_30220.so=build/$(P)/wf_30220.so \
+	  $$(for f in build/piezas_$(P)/*.bin; do printf '+$(EZIP)/%s=%s ' $$(basename $$f) $$f; done)
+
+# p7, p8 y p9: varios mapas; el mapa i (orden de MAPAS_pN) usa piezas ezip/<letra><z>_<col>_<fila>.bin, letra = a, b...
+MAPAS_p7 := ../mapas/una_omar_dengo ../mapas/plaza_viquez
+MAPAS_p8 := ../mapas/plaza_viquez
+MAPAS_p9 := ../mapas/viquez_cerca
+p7: build/p7/wf_30220.so
+p8: build/p8/wf_30220.so
+p9: build/p9/wf_30220.so
+mapas_p9.h: $(addsuffix /manifest.json,$(MAPAS_p9)) ../herramientas/cabecera_mapa.py
+	$(PY) ../herramientas/cabecera_mapa.py --multi $(addsuffix /manifest.json,$(MAPAS_p9)) > $@
+flecha_cono.h: ../herramientas/flecha.py
+	../.venv/bin/python -I ../herramientas/flecha.py --cono 70 --radio 85 > $@
+build/p9/wf_30220.so: mapas_p9.h flecha_cono.h
+mapas_p7.h: $(addsuffix /manifest.json,$(MAPAS_p7)) ../herramientas/cabecera_mapa.py
+	$(PY) ../herramientas/cabecera_mapa.py --multi $(addsuffix /manifest.json,$(MAPAS_p7)) > $@
+mapas_p8.h: $(addsuffix /manifest.json,$(MAPAS_p8)) ../herramientas/cabecera_mapa.py
+	$(PY) ../herramientas/cabecera_mapa.py --multi $(addsuffix /manifest.json,$(MAPAS_p8)) > $@
+flecha.h: ../herramientas/flecha.py
+	../.venv/bin/python -I ../herramientas/flecha.py > $@
+build/p7/wf_30220.so: mapas_p7.h
+build/p8/wf_30220.so: mapas_p8.h flecha.h
+paquete-p7: P := p7
+paquete-p8: P := p8
+paquete-p9: P := p9
+paquete-p7: build/p7/wf_30220.so
+paquete-p8: build/p8/wf_30220.so
+paquete-p9: build/p9/wf_30220.so
+paquete-p7 paquete-p8 paquete-p9:
+	mkdir -p build/piezas_$(P)
+	l=a; for d in $(MAPAS_$(P)); do \
+	  for f in $$d/*/*.bin; do z=$$(basename $$(dirname $$f)); cp $$f build/piezas_$(P)/$${l}$${z}_$$(basename $$f); done; \
+	  l=$$(echo $$l | tr 'a-y' 'b-z'); done
+	for f in build/piezas_$(P)/*.bin; do $(PY) ../herramientas/crc_mpeg2.py anadir $$f > /dev/null; done
+	$(PY) ../herramientas/rearmar_zip.py $(BASE) ../pruebas/LITE3_41304_1_dial_$(P).zip \
+	  dyn/dynamic_app/watchface/installer/wf_30220.so=build/$(P)/wf_30220.so \
+	  $$(for f in build/piezas_$(P)/*.bin; do printf '+$(EZIP)/%s=%s ' $$(basename $$f) $$f; done)
+
+# p10: solo cambia el .so (sin piezas de mapa)
+p10: build/p10/wf_30220.so
+paquete-p10: build/p10/wf_30220.so
+	$(PY) ../herramientas/rearmar_zip.py $(BASE) ../pruebas/LITE3_41304_1_dial_p10.zip \
+	  dyn/dynamic_app/watchface/installer/wf_30220.so=build/p10/wf_30220.so
+
+build/%/wf_30220.so: %_*.c dlmodule.ld
+	mkdir -p build/$*
+	$(CC) $(CFLAGS) $(LDFLAGS) -o build/$*/$*.elf $<
+	$(STRIP) --strip-unneeded -o $@ build/$*/$*.elf
+	$(PY) ../herramientas/crc_mpeg2.py anadir $@
+
+verificar: build/p2/wf_30220.so build/p3/wf_30220.so build/p4/wf_30220.so build/p5/wf_30220.so build/p6/wf_30220.so
+	cd .. && $(PY) herramientas/analizar_esferas.py visor/build/p2/p2.elf visor/build/p3/p3.elf visor/build/p4/p4.elf visor/build/p5/p5.elf visor/build/p6/p6.elf --exports datos/v1102/exports_hcpu.tsv
+
+clean:
+	rm -rf build
+
+.PHONY: p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 verificar clean

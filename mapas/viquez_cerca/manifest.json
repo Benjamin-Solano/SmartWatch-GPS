@@ -1,0 +1,29 @@
+{
+  "atribucion": "© OpenStreetMap contributors (ODbL)",
+  "pieza": 466,
+  "niveles": [
+    {
+      "z": 17,
+      "formato": "i8",
+      "origen_px_mundo": [
+        8940210,
+        15846796
+      ],
+      "cols": 2,
+      "filas": 3,
+      "metros_por_px_ecuador": 1.1943285668945312
+    },
+    {
+      "z": 18,
+      "formato": "i8",
+      "origen_px_mundo": [
+        17880420,
+        31694058
+      ],
+      "cols": 4,
+      "filas": 5,
+      "metros_por_px_ecuador": 0.5971642834472656
+    }
+  ],
+  "nombre": "Plaza Viquez"
+}
