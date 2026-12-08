@@ -71,7 +71,7 @@ int main(int argc, char **argv)
     double ms2 = (clock() - t1) * 1000.0 / CLOCKS_PER_SEC;
     printf("z%d X=%u Y=%u celdas=%u elementos=%u puntos=%u leidos=%u recortes=%u  %.1f ms (cache %.1f ms)\n", z, X, Y,
            vm.celdas, vm.elementos, vm.puntos, vm.bytes_leidos, vm.recortes, ms, ms2);
-    static const int MAX_POI[4] = { 5, 8, 12, 16 };
+    static const int MAX_POI[4] = { 5, 8, 12, 16 };   /* igual que la esfera */
     vm_caja_t res[2 + 8] = { { 120, 20, 346, 150 }, { 203, 203, 263, 263 } };   /* texto de arriba, flecha */
     vm_caja_t cajas[16];
     int nr = vm_rotular(&vm, 8, medir, NULL, res, 2, cajas);

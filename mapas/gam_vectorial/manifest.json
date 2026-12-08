@@ -1,15 +1,15 @@
 {
- "formato": "VMAP3",
- "nombres": 18898,
- "bytes_nombres": 362008,
+ "formato": "VMAP4",
+ "nombres": 13602,
+ "bytes_nombres": 261352,
  "bbox": [
   -84.26,
   9.83,
   -83.85,
   10.1
  ],
- "archivos": 24,
- "bytes_datos": 4821104,
+ "archivos": 19,
+ "bytes_datos": 3681688,
  "bytes_indice": 129976,
  "rejillas": [
   {
@@ -19,7 +19,7 @@
    "filas": 101,
    "celdas_con_datos": 14680,
    "celda_max": 10616,
-   "celda_p95": 894,
+   "celda_p95": 883,
    "por_clase": {
     "agua": {
      "elementos": 417,
@@ -27,51 +27,75 @@
     },
     "autopista": {
      "elementos": 2329,
-     "bytes": 35142
+     "bytes": 34931
     },
     "calle": {
      "elementos": 47247,
-     "bytes": 752699
+     "bytes": 748115
     },
     "edificio": {
      "elementos": 67580,
      "bytes": 1174027
     },
+    "poi_cafe": {
+     "elementos": 467,
+     "bytes": 3163
+    },
     "poi_centro_comercial": {
      "elementos": 444,
-     "bytes": 2947
+     "bytes": 2932
     },
     "poi_clinica": {
      "elementos": 553,
-     "bytes": 3827
+     "bytes": 3782
+    },
+    "poi_comida_rapida": {
+     "elementos": 1218,
+     "bytes": 7980
     },
     "poi_escuela": {
-     "elementos": 995,
-     "bytes": 7144
+     "elementos": 833,
+     "bytes": 5751
+    },
+    "poi_ferreteria": {
+     "elementos": 351,
+     "bytes": 2389
     },
     "poi_hospital": {
      "elementos": 52,
-     "bytes": 358
+     "bytes": 353
     },
     "poi_museo": {
      "elementos": 34,
-     "bytes": 237
+     "bytes": 233
+    },
+    "poi_panaderia": {
+     "elementos": 672,
+     "bytes": 4546
     },
     "poi_parada": {
      "elementos": 2036,
-     "bytes": 13044
+     "bytes": 13029
+    },
+    "poi_pulperia": {
+     "elementos": 1327,
+     "bytes": 8870
     },
     "poi_restaurante": {
-     "elementos": 4075,
-     "bytes": 27527
+     "elementos": 2386,
+     "bytes": 16205
     },
-    "poi_tienda": {
-     "elementos": 10339,
-     "bytes": 69980
+    "poi_supermercado": {
+     "elementos": 513,
+     "bytes": 3477
+    },
+    "poi_universidad": {
+     "elementos": 162,
+     "bytes": 1123
     },
     "primaria": {
      "elementos": 5718,
-     "bytes": 97762
+     "bytes": 97628
     },
     "rio": {
      "elementos": 10774,
@@ -79,15 +103,15 @@
     },
     "senda": {
      "elementos": 11900,
-     "bytes": 189456
+     "bytes": 188703
     },
     "servicio": {
      "elementos": 32062,
-     "bytes": 418161
+     "bytes": 417690
     },
     "terciaria": {
      "elementos": 2646,
-     "bytes": 43123
+     "bytes": 43031
     },
     "tren": {
      "elementos": 514,
@@ -104,63 +128,10 @@
    "shift": 13,
    "cols": 38,
    "filas": 26,
-   "celdas_con_datos": 987,
-   "celda_max": 4886,
-   "celda_p95": 2839,
-   "por_clase": {
-    "agua": {
-     "elementos": 224,
-     "bytes": 10220
-    },
-    "autopista": {
-     "elementos": 1521,
-     "bytes": 21977
-    },
-    "calle": {
-     "elementos": 31812,
-     "bytes": 491066
-    },
-    "poi_centro_comercial": {
-     "elementos": 444,
-     "bytes": 2966
-    },
-    "poi_clinica": {
-     "elementos": 553,
-     "bytes": 3854
-    },
-    "poi_escuela": {
-     "elementos": 995,
-     "bytes": 7186
-    },
-    "poi_hospital": {
-     "elementos": 52,
-     "bytes": 360
-    },
-    "poi_museo": {
-     "elementos": 34,
-     "bytes": 240
-    },
-    "primaria": {
-     "elementos": 3596,
-     "bytes": 58981
-    },
-    "rio": {
-     "elementos": 5122,
-     "bytes": 154473
-    },
-    "terciaria": {
-     "elementos": 1667,
-     "bytes": 26062
-    },
-    "tren": {
-     "elementos": 275,
-     "bytes": 4268
-    },
-    "verde": {
-     "elementos": 4469,
-     "bytes": 300269
-    }
-   }
+   "celdas_con_datos": 0,
+   "celda_max": 0,
+   "celda_p95": 0,
+   "por_clase": {}
   }
  ],
  "celdas_grandes": []

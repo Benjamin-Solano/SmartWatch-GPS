@@ -119,16 +119,21 @@ build/p12/wf_30220.so: vmapa.h flecha_cono.h
 # p13: p12 + puntos de interés (VMAP v3) con íconos (iconos_poi.h; --dir para usar PNG de Figma)
 ICONOS_DIR ?=
 p13: build/p13/wf_30220.so
-iconos_poi.h: ../herramientas/iconos_poi.py
+iconos_poi.h: ../herramientas/iconos_poi.py $(wildcard ../herramientas/iconos/*.svg)
 	../.venv/bin/python -I ../herramientas/iconos_poi.py $(if $(ICONOS_DIR),--dir $(ICONOS_DIR)) > $@
 build/p13/wf_30220.so: vmapa.h flecha_cono.h iconos_poi.h
+# p14: solo z17/z18 + 14 tipos de puntos de interés con íconos Maki/Temaki (VMAP v4, generar con --sin-general)
+p14: build/p14/wf_30220.so
+build/p14/wf_30220.so: vmapa.h flecha_cono.h iconos_poi.h
 paquete-p11: P := p11
 paquete-p12: P := p12
 paquete-p13: P := p13
+paquete-p14: P := p14
 paquete-p11: build/p11/wf_30220.so
 paquete-p12: build/p12/wf_30220.so
 paquete-p13: build/p13/wf_30220.so
-paquete-p11 paquete-p12 paquete-p13:
+paquete-p14: build/p14/wf_30220.so
+paquete-p11 paquete-p12 paquete-p13 paquete-p14:
 	mkdir -p build/piezas_$(P)
 	cp $(VECTORIAL)/v_*.bin build/piezas_$(P)/
 	for f in build/piezas_$(P)/*.bin; do $(PY) ../herramientas/crc_mpeg2.py anadir $$f > /dev/null; done
@@ -154,4 +159,4 @@ verificar: build/p2/wf_30220.so build/p3/wf_30220.so build/p4/wf_30220.so build/
 clean:
 	rm -rf build
 
-.PHONY: p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 p12 paquete-p12 p13 paquete-p13 verificar clean
+.PHONY: p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 p12 paquete-p12 p13 paquete-p13 p14 paquete-p14 verificar clean

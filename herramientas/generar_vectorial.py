@@ -25,9 +25,10 @@ Cabecera v_idx.bin:
   60 u8 shift0, u8 shift1, u16 reservado
   64 tabla rejilla 0 (filas×cols×8), luego tabla rejilla 1
 
-Puntos de interés (VMAP v3): clase 32 + tipo (0 hospital, 1 centro comercial, 2 museo, 3 escuela,
-  4 clínica, 5 parada de bus, 6 restaurante/café, 7 tienda), bit 0x80 = con nombre (varint id), y un
-  solo punto: zigzag-varint (x, y) relativo a la esquina de la celda.
+Puntos de interés (VMAP v4): clase 32 + tipo (ver TIPOS_POI: 0 hospital, 1 clínica, 2 centro comercial,
+  3 museo, 4 escuela, 5 universidad, 6 parada, 7 supermercado, 8 pulpería, 9 panadería, 10 ferretería,
+  11 restaurante, 12 comida rápida, 13 café), bit 0x80 = con nombre (varint id), y un solo punto:
+  zigzag-varint (x, y) relativo a la esquina de la celda. Con --sin-general la rejilla 1 queda vacía.
 
 Bloque de una celda: secuencia de elementos ordenados por clase (VMAP v2: bit 0x80 de la clase de una
   LÍNEA = tiene nombre, y tras ese byte va un varint con su índice en v_nom.bin):
@@ -51,28 +52,43 @@ A_AGUA, A_VERDE, A_EDIF = 0, 1, 2
 L_RIO, L_TREN, L_SENDA, L_SERV, L_CALLE, L_TERC, L_PRIM, L_AUTO = 16, 17, 18, 19, 20, 21, 22, 23
 # Puntos de interés (clase = P_BASE + tipo; el tipo también es la prioridad: menor = más importante)
 P_BASE = 32
-TIPOS_POI = ['hospital', 'centro_comercial', 'museo', 'escuela', 'clinica', 'parada', 'restaurante', 'tienda']
-TIPO_GENERAL_MAX = 4          # en la rejilla general (z15/z16) solo hasta clínicas
+TIPOS_POI = ['hospital', 'clinica', 'centro_comercial', 'museo', 'escuela', 'universidad', 'parada',
+             'supermercado', 'pulperia', 'panaderia', 'ferreteria', 'restaurante', 'comida_rapida', 'cafe']
+TIPO_GENERAL_MAX = 5          # en la rejilla general (z15/z16) solo hasta universidades
+PULPERIA = ('pulper', 'abastecedor', 'minisuper', 'mini super', 'mini-super')
 
 
 def tipo_poi(t):
     a, s = t.get('amenity'), t.get('shop')
+    nombre = (t.get('name') or '').lower()
     if a == 'hospital':
         return 0
-    if s == 'mall':
-        return 1
-    if t.get('tourism') == 'museum':
-        return 2
-    if a in ('school', 'kindergarten', 'college', 'university'):
-        return 3
     if a in ('clinic', 'doctors'):
+        return 1
+    if s == 'mall':
+        return 2
+    if t.get('tourism') == 'museum':
+        return 3
+    if a in ('school', 'kindergarten'):
         return 4
-    if t.get('highway') == 'bus_stop' or (t.get('public_transport') == 'platform' and t.get('bus') == 'yes'):
+    if a in ('college', 'university'):
         return 5
-    if a in ('restaurant', 'fast_food', 'cafe', 'food_court'):
+    if t.get('highway') == 'bus_stop' or (t.get('public_transport') == 'platform' and t.get('bus') == 'yes'):
         return 6
-    if s and s not in ('vacant', 'no', 'yes'):
+    if s == 'supermarket' and not any(k in nombre for k in PULPERIA):
         return 7
+    if s in ('convenience', 'general', 'supermarket') or (s == 'grocery'):
+        return 8                                   # pulperías, minisúper, abastecedores
+    if s in ('bakery', 'pastry'):
+        return 9
+    if s in ('hardware', 'doityourself'):
+        return 10
+    if a in ('restaurant', 'food_court'):
+        return 11
+    if a == 'fast_food':
+        return 12
+    if a == 'cafe':
+        return 13
     return None
 
 
@@ -102,7 +118,7 @@ VERDE_NATURAL = {'wood', 'scrub', 'grassland'}
 REJILLAS = [
     dict(nombre='detalle', shift=11, tol_m=1.0, clases=None, verde_min_m2=0),
     dict(nombre='general', shift=13, tol_m=4.0,
-         clases={A_AGUA, A_VERDE, L_RIO, L_TREN, L_CALLE, L_TERC, L_PRIM, L_AUTO} | {32 + t for t in range(5)},
+         clases={A_AGUA, A_VERDE, L_RIO, L_TREN, L_CALLE, L_TERC, L_PRIM, L_AUTO} | {32 + t for t in range(TIPO_GENERAL_MAX + 1)},
          verde_min_m2=5000),
 ]
 
@@ -362,6 +378,7 @@ def main():
     ap.add_argument('--bbox', nargs=4, type=float, required=True, metavar=('OESTE', 'SUR', 'ESTE', 'NORTE'))
     ap.add_argument('--max-archivo', type=int, default=200 * 1024)
     ap.add_argument('--max-celda', type=int, default=48 * 1024)
+    ap.add_argument('--sin-general', action='store_true', help='no generar la rejilla general (z15/z16)')
     a = ap.parse_args()
     o, s, e, n = a.bbox
     lector = Lector(a.bbox)
@@ -372,6 +389,8 @@ def main():
     m_por_u = 2 * math.pi * 6378137 * math.cos(math.radians(lat_c)) / MUNDO
     bbox_u = (X(o), Y(n), X(e), Y(s))
     ids = {}
+    if a.sin_general:
+        REJILLAS[1] = dict(REJILLAS[1], clases=set())
     rejillas = [construir_rejilla(lector.elems, rj, bbox_u, m_por_u, ids) for rj in REJILLAS]
 
     # proyección para el reloj: X exacta (lineal); Y cuadrática ajustada en el rango de latitudes
@@ -414,7 +433,7 @@ def main():
     # tamaños múltiplos de 4: el reloj rechaza los demás (error 21). Con el CRC (4 B) siguen alineados.
     for b in archivos:
         b += bytes(-len(b) % 4)
-    cab =b'VMAP' + struct.pack('<HHiiIIfff', 3, len(archivos), lat0_e7, lon0_e7, X0c, Y0c, kx, ky1, ky2)
+    cab =b'VMAP' + struct.pack('<HHiiIIfff', 4, len(archivos), lat0_e7, lon0_e7, X0c, Y0c, kx, ky1, ky2)
     for r in rejillas:
         cab += struct.pack('<IIHH', r['x0'], r['y0'], r['cols'], r['filas'])
     cab += struct.pack('<BBH', rejillas[0]['shift'], rejillas[1]['shift'], 0)
@@ -424,6 +443,10 @@ def main():
     for i, b in enumerate(archivos):
         with open(os.path.join(a.salida, 'v_%03d.bin' % i), 'wb') as fh:
             fh.write(b)
+    i = len(archivos)                             # quitar archivos de datos sobrantes de una generación anterior
+    while os.path.exists(os.path.join(a.salida, 'v_%03d.bin' % i)):
+        os.remove(os.path.join(a.salida, 'v_%03d.bin' % i))
+        i += 1
 
     # nombres: u32 n, u32 desp[n+1] (desde el inicio del archivo), textos UTF-8 sin terminador
     nombres = sorted(ids, key=ids.get)
@@ -438,7 +461,7 @@ def main():
     nom += bytes(-len(nom) % 4)
     with open(os.path.join(a.salida, 'v_nom.bin'), 'wb') as fh:
         fh.write(nom)
-    man = dict(formato='VMAP3', nombres=len(textos), bytes_nombres=len(nom), bbox=a.bbox, archivos=len(archivos),
+    man = dict(formato='VMAP4', nombres=len(textos), bytes_nombres=len(nom), bbox=a.bbox, archivos=len(archivos),
                bytes_datos=sum(len(b) for b in archivos), bytes_indice=64 + sum(len(t) for t in tablas),
                rejillas=[])
     for rj, r in zip(REJILLAS, rejillas):

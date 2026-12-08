@@ -313,7 +313,53 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
 - ~~p10: diagnóstico de almacenamiento~~ hecho ✅ (`/dyn` = 14,6 MiB, con 14,0 libres)
 - ~~p11: mapa vectorial de toda la GAM dibujado en el reloj~~ hecho ✅ (193 ms por vista en z17, 123 KB de RAM libre)
 - ~~p12: p11 + nombres de calles~~ hecho ✅
-- p13: p12 + puntos de interés con íconos. Compilada, pendiente de instalar.
+- ~~p13: p12 + puntos de interés con íconos~~ hecho ✅ (z17: 215 + 193 ms)
+- p14: solo z17/z18 + 14 tipos de puntos de interés con íconos Maki/Temaki. Compilada, pendiente de instalar.
+
+### Resultado p13 (8 de diciembre de 2026, 12:34) ✅
+- Se instaló en 2 min 51 s (5,7 MB), sin errores. Log: `datos/logs/instalacion_p13.log`.
+- Foto en z17: íconos de tiendas, restaurante, nombres "C. 5A" y "C. 9". Tarda 215 ms en dibujar y 193 ms en nombres + íconos.
+- **Decisiones del usuario:**
+  - Conservar solo z17/z18.
+  - Íconos minimalistas.
+  - Separar panadería, restaurante y tiendas tipo Palí y pulperías.
+  - Pan de Temaki para la panadería.
+  - Comida rápida y café por separado.
+  - Agregar ferreterías; no mostrar las demás tiendas genéricas.
+  - El diseño de las calles se hará después en Figma.
+
+### Íconos minimalistas: búsqueda (8 de diciembre de 2026)
+- **Maki** (Mapbox, CC0, sin atribución): pictogramas sólidos diseñados para mapas a 15 px, con casi todas las categorías de OSM. **Elegido.**
+- **Temaki** (rapideditor, CC0): complemento de Maki; de ahí salen `shopping_mall` y `bread`.
+- Tabler (MIT): de contorno, demasiado fino a 14 px. Descartado.
+- Paquetes npm descargados en `datos/iconos_terceros/` (ignorado en git). Los 14 SVG elegidos están copiados en `herramientas/iconos/`, con `LEEME.md` (origen y licencia).
+
+### p14 (compilada, 8 de diciembre de 2026): solo z17/z18 y 14 tipos con íconos Maki/Temaki
+- **Datos VMAP v4** (`generar_vectorial.py --sin-general`): ya no lleva la rejilla general.
+  - 3,68 MB de datos en 19 archivos, 13 602 nombres (261 KB).
+  - El generador ahora borra los `v_NNN.bin` sobrantes de generaciones anteriores.
+- **Tipos y etiquetas de OSM:**
+
+  | Tipo | Etiquetas | Cantidad (GAM) |
+  |---|---|---|
+  | hospital | `amenity=hospital` | 52 |
+  | clínica | `clinic`, `doctors` | 553 |
+  | centro comercial | `shop=mall` | 444 |
+  | museo | | 34 |
+  | escuela | `school`, `kindergarten` | 833 |
+  | universidad | `college`, `university` | 162 |
+  | parada | | 2 036 |
+  | supermercado | `shop=supermarket` sin "pulpería/abastecedor/minisúper" en el nombre | 513 |
+  | pulpería | `convenience`, `general`, `grocery` o supermercado con esos nombres | 1 327 |
+  | panadería | `bakery`, `pastry` | 672 |
+  | ferretería | `hardware`, `doityourself` | 351 |
+  | restaurante | `restaurant`, `food_court` | 2 386 |
+  | comida rápida | `fast_food` | 1 218 |
+  | café | `cafe` | 467 |
+
+- **Íconos (`herramientas/iconos_poi.py`):** rasteriza el SVG con `svgelements` (relleno par-impar, supermuestreo ×16) en un glifo blanco de 14 px, sobre un círculo de color de 26 px con borde blanco y sombra.
+- **Esfera `visor/p14_iconos.c`:** un toque alterna z17 ↔ z18. Muestra todos los tipos, con 12/16 íconos como máximo. `.so` de 129 KB.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p14.zip`, 3 397 939 B, MD5 1c330ddd44dee0c7f737b41549b53407. Son 38 archivos y 4,5 MB en el reloj.
 
 ### p13 (compilada, 8 de diciembre de 2026): puntos de interés
 - **Datos VMAP v3:**

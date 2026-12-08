@@ -42,8 +42,9 @@ typedef struct { uint32_t x0, y0; uint16_t cols, filas; } vm_rejilla_t;
 /* Candidato a rótulo: calle con nombre visible y su tramo más largo en pantalla */
 #define VM_MAX_CAND 40
 typedef struct { int32_t nombre; int16_t x, y; uint16_t largo; uint8_t rango; } vm_cand_t;
-/* Punto de interés visible (VMAP v3): tipo 0 hospital, 1 c. comercial, 2 museo, 3 escuela, 4 clínica,
-   5 parada, 6 restaurante, 7 tienda (menor = más importante) */
+/* Punto de interés visible (VMAP v4): tipo 0 hospital, 1 clínica, 2 c. comercial, 3 museo, 4 escuela,
+   5 universidad, 6 parada, 7 supermercado, 8 pulpería, 9 panadería, 10 ferretería, 11 restaurante,
+   12 comida rápida, 13 café (menor = más importante) */
 #define VM_P_BASE 32
 #define VM_MAX_POI 64
 typedef struct { int32_t nombre; int16_t x, y; uint8_t tipo; } vm_poi_t;
@@ -99,7 +100,7 @@ static int vm_abrir(vm_t *vm)
     uint8_t c[64];
     vm->ok = 0;
     if (vm_leer(-1, 0, c, 64) != 64 || c[0] != 'V' || c[1] != 'M' || c[2] != 'A' || c[3] != 'P' ||
-        vm_u16(c + 4) < 1 || vm_u16(c + 4) > 3)
+        vm_u16(c + 4) < 1 || vm_u16(c + 4) > 4)
         return 0;
     vm->n_archivos = vm_u16(c + 6);
     vm->lat0_e7 = (int32_t)vm_u32(c + 8);
@@ -330,7 +331,7 @@ static const vm_etapa_t VM_ETAPAS[] = {
     { VM_P_BASE, 0, { 1, 1, 1, 1 }, 0 },    /* no dibuja: recoge los puntos de interés */
 };
 /* tipo máximo de punto de interés por zoom z15..z18 */
-static const uint8_t VM_POI_MAX[4] = { 2, 4, 7, 7 };
+static const uint8_t VM_POI_MAX[4] = { 3, 5, 15, 15 };
 
 static void vm_poi_candidato(vm_t *vm, int tipo, int32_t nombre, int32_t sx, int32_t sy)
 {
