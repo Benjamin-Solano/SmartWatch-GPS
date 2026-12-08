@@ -7,7 +7,9 @@ Cada ícono: círculo de color con borde blanco y sombra, y el pictograma SVG de
 
 El orden de TIPOS es el tipo del formato VMAP v4 (generar_vectorial.py) y su prioridad (menor = más importante).
 
-Uso: .venv/bin/python herramientas/iconos_poi.py [--lado 26] [--glifo 14] [--dir carpeta] [--png muestra.png] > visor/iconos_poi.h
+Con --color (y --glifo-color, --borde-color) todos los íconos usan el estilo plano de un tema de Figma.
+
+Uso: .venv/bin/python herramientas/iconos_poi.py [--lado 26] [--glifo 14] [--dir carpeta] [--color #RRGGBB ...] [--png muestra.png] > visor/iconos_poi.h
 """
 import argparse, os
 from PIL import Image, ImageDraw, ImageChops
@@ -44,7 +46,8 @@ def glifo_svg(ruta, px):
     return acc.convert('L').resize((px, px), Image.LANCZOS)
 
 
-def icono(tipo, color, lado, glifo, carpeta=None):
+def icono(tipo, color, lado, glifo, carpeta=None, tema=None):
+    """tema = (círculo, glifo, borde): estilo plano del tema de Figma (borde de 2 px, sin sombra)."""
     if carpeta:
         ruta = os.path.join(carpeta, 'poi_%s.png' % tipo)
         if os.path.exists(ruta):
@@ -52,12 +55,18 @@ def icono(tipo, color, lado, glifo, carpeta=None):
     L = lado * S
     im = Image.new('RGBA', (L, L), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    d.ellipse((S * 0.6, S * 1.2, L - S * 0.6, L), fill=(0, 0, 0, 70))                 # sombra
-    d.ellipse((S * 0.5, S * 0.5, L - S * 1.0, L - S * 1.0), fill='white')              # borde blanco
-    d.ellipse((S * 2.1, S * 2.1, L - S * 2.6, L - S * 2.6), fill=color)
+    color_glifo = 'white'
+    if tema:
+        color, color_glifo, borde = tema
+        d.ellipse((0, 0, L - 1, L - 1), fill=borde)                                       # borde de 2 px
+        d.ellipse((S * 2, S * 2, L - 1 - S * 2, L - 1 - S * 2), fill=color)
+    else:
+        d.ellipse((S * 0.6, S * 1.2, L - S * 0.6, L), fill=(0, 0, 0, 70))             # sombra
+        d.ellipse((S * 0.5, S * 0.5, L - S * 1.0, L - S * 1.0), fill='white')          # borde blanco
+        d.ellipse((S * 2.1, S * 2.1, L - S * 2.6, L - S * 2.6), fill=color)
     im = im.resize((lado, lado), Image.LANCZOS)
     m = glifo_svg(os.path.join(DIR_SVG, tipo + '.svg'), glifo)
-    blanco = Image.new('RGBA', (glifo, glifo), (255, 255, 255, 255))
+    blanco = Image.new('RGBA', (glifo, glifo), color_glifo)
     o = (lado - glifo) // 2
     im.alpha_composite(Image.composite(blanco, Image.new('RGBA', (glifo, glifo), (0, 0, 0, 0)), m), (o, o))
     return im
@@ -69,8 +78,12 @@ def main():
     ap.add_argument('--glifo', type=int, default=14)
     ap.add_argument('--dir', default=None, help='carpeta con poi_<tipo>.png (Figma) que reemplazan los generados')
     ap.add_argument('--png', help='guardar una muestra ampliada de todos los íconos')
+    ap.add_argument('--color', help='tema: un solo color de círculo para todos (capa/poi fondo)')
+    ap.add_argument('--glifo-color', default='#FFFFFF', help='tema: color del pictograma (capa/poi glifo)')
+    ap.add_argument('--borde-color', default='#FFFFFF', help='tema: borde de 2 px (mapa/fondo)')
     a = ap.parse_args()
-    ims = [icono(t, c, a.lado, a.glifo, a.dir) for t, c in TIPOS]
+    tema = (a.color, a.glifo_color, a.borde_color) if a.color else None
+    ims = [icono(t, c, a.lado, a.glifo, a.dir, tema) for t, c in TIPOS]
     if a.png:
         k = 4
         m = Image.new('RGBA', (len(ims) * (a.lado + 4) * k, (a.lado + 4) * k), (242, 239, 233, 255))

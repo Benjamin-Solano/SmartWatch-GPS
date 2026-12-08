@@ -16,6 +16,8 @@
 #   make p11 / paquete-p11 -> mapa VECTORIAL de la GAM (mapas/gam_vectorial, vmapa.h)
 #   make p12 / paquete-p12 -> p11 + nombres de calles (ezip/v_nom.bin)
 #   make p13 / paquete-p13 -> p12 + puntos de interés con íconos (ICONOS_DIR=carpeta con poi_<tipo>.png de Figma)
+#   make p15 / paquete-p15 -> p14 con letra de 16 px y hasta 24 íconos
+#   make p16 / paquete-p16 [TEMA=poster_turquesa] -> p15 con un tema de Figma (diseno/temas.json); make vista-tema para verlo en la Mac
 #   make vista-p11 ->vistas previas con el mismo código de dibujo (build/vista/)
 #   make verificar -> analiza las importaciones contra datos/v1102/exports_hcpu.tsv
 #   make clean
@@ -125,15 +127,46 @@ build/p13/wf_30220.so: vmapa.h flecha_cono.h iconos_poi.h
 # p14: solo z17/z18 + 14 tipos de puntos de interés con íconos Maki/Temaki (VMAP v4, generar con --sin-general)
 p14: build/p14/wf_30220.so
 build/p14/wf_30220.so: vmapa.h flecha_cono.h iconos_poi.h
+# p15: p14 con letra de 16 px (nombres y diagnóstico) y hasta 24 íconos
+p15: build/p15/wf_30220.so
+build/p15/wf_30220.so: vmapa.h flecha_cono.h iconos_poi.h
+# p16: p15 con un tema de Figma (diseno/temas.json): paleta, anchos, rayado de cuadras, flecha e íconos
+TEMA     ?= poster_turquesa
+TEMA_PY  := ../.venv/bin/python -I ../herramientas/temas_figma.py --tema $(TEMA)
+TEMA_DEP := ../herramientas/temas_figma.py ../diseno/temas.json
+p16: build/p16/wf_30220.so
+tema_%.h: $(TEMA_DEP)
+	../.venv/bin/python -I ../herramientas/temas_figma.py --tema $* > $@
+flecha_%.h: ../herramientas/flecha.py $(TEMA_DEP)
+	../.venv/bin/python -I ../herramientas/flecha.py --lado 32 --cono 56 --radio 85 --cono-alfa 110 \
+	  --relleno "$$($(TEMA_PY) --valor capa/acento)" --borde "$$($(TEMA_PY) --valor mapa/fondo)" \
+	  --cono-color "$$($(TEMA_PY) --valor capa/acento)" > $@
+iconos_%.h: ../herramientas/iconos_poi.py $(wildcard ../herramientas/iconos/*.svg) $(TEMA_DEP)
+	../.venv/bin/python -I ../herramientas/iconos_poi.py --color "$$($(TEMA_PY) --valor 'capa/poi fondo')" \
+	  --glifo-color "$$($(TEMA_PY) --valor 'capa/poi glifo')" --borde-color "$$($(TEMA_PY) --valor mapa/fondo)" > $@
+CF_TEMA := -DTEMA_H='"tema_$(TEMA).h"' -DFLECHA_H='"flecha_$(TEMA).h"' -DICONOS_H='"iconos_$(TEMA).h"'
+build/p16/wf_30220.so: CFLAGS += $(CF_TEMA)
+build/p16/wf_30220.so: vmapa.h tema_$(TEMA).h flecha_$(TEMA).h iconos_$(TEMA).h
+# vista previa del mapa con el tema (build/vista/<tema>_z17.png)
+build/host_vista_$(TEMA): host_vista.c vmapa.h tema_$(TEMA).h
+	mkdir -p build
+	cc -O2 -Wall -Wextra -Wno-unused-function -DTEMA_H='"tema_$(TEMA).h"' -o $@ host_vista.c
+vista-tema: build/host_vista_$(TEMA)
+	mkdir -p build/vista
+	for z in 17 18; do build/host_vista_$(TEMA) $(VECTORIAL) 9.9233 -84.0766 $$z build/vista/$(TEMA)_z$$z.ppm; done
+paquete-p16: P := p16
+paquete-p16: build/p16/wf_30220.so
 paquete-p11: P := p11
 paquete-p12: P := p12
 paquete-p13: P := p13
 paquete-p14: P := p14
+paquete-p15: P := p15
 paquete-p11: build/p11/wf_30220.so
 paquete-p12: build/p12/wf_30220.so
 paquete-p13: build/p13/wf_30220.so
 paquete-p14: build/p14/wf_30220.so
-paquete-p11 paquete-p12 paquete-p13 paquete-p14:
+paquete-p15: build/p15/wf_30220.so
+paquete-p11 paquete-p12 paquete-p13 paquete-p14 paquete-p15 paquete-p16:
 	mkdir -p build/piezas_$(P)
 	cp $(VECTORIAL)/v_*.bin build/piezas_$(P)/
 	for f in build/piezas_$(P)/*.bin; do $(PY) ../herramientas/crc_mpeg2.py anadir $$f > /dev/null; done
@@ -146,6 +179,13 @@ build/host_vista: host_vista.c vmapa.h
 vista-p11: build/host_vista
 	mkdir -p build/vista
 	for z in 15 16 17 18; do build/host_vista $(VECTORIAL) 9.9233 -84.0766 $$z build/vista/viquez_z$$z.ppm; done
+# Geometría de una vista en JSON (trazados SVG en px de pantalla) para diseñar estilos en Figma
+build/host_svg: host_svg.c vmapa.h
+	mkdir -p build
+	cc -O2 -Wall -Wextra -Wno-unused-function -o $@ host_svg.c
+svg-viquez: build/host_svg
+	mkdir -p build/vista
+	build/host_svg $(VECTORIAL) 9.9233 -84.0766 17 > build/vista/viquez_z17.json
 
 build/%/wf_30220.so: %_*.c dlmodule.ld
 	mkdir -p build/$*
@@ -159,4 +199,4 @@ verificar: build/p2/wf_30220.so build/p3/wf_30220.so build/p4/wf_30220.so build/
 clean:
 	rm -rf build
 
-.PHONY: p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 p12 paquete-p12 p13 paquete-p13 p14 paquete-p14 verificar clean
+.PHONY: p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 p12 paquete-p12 p13 paquete-p13 p14 paquete-p14 p15 paquete-p15 p16 paquete-p16 vista-tema verificar clean

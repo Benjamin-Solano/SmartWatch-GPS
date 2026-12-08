@@ -2,3 +2,4 @@ osmium
 pillow
 requests
 shapely
+svgelements

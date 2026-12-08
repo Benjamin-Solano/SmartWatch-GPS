@@ -314,7 +314,56 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
 - ~~p11: mapa vectorial de toda la GAM dibujado en el reloj~~ hecho ✅ (193 ms por vista en z17, 123 KB de RAM libre)
 - ~~p12: p11 + nombres de calles~~ hecho ✅
 - ~~p13: p12 + puntos de interés con íconos~~ hecho ✅ (z17: 215 + 193 ms)
-- p14: solo z17/z18 + 14 tipos de puntos de interés con íconos Maki/Temaki. Compilada, pendiente de instalar.
+- ~~p14: solo z17/z18 + 14 tipos de puntos de interés con íconos Maki/Temaki~~ hecho ✅ (z17: 215 + 70 ms)
+- ~~p15: letra de 16 px y más puntos de interés~~ hecho ✅ (el usuario confirma que las letras se ven bien y se leen)
+- ~~p16: tema "Póster turquesa" diseñado en Figma (paleta, anchos, rayado de cuadras, flecha e íconos)~~ instalada ✅ (z17: 183 + 72 ms)
+
+### Resultado p14 (8 de diciembre de 2026, 12:57) ✅
+- Se instaló en 2 min 21 s (4,49 MB), sin errores. Log: `datos/logs/instalacion_p14.log`.
+- Foto en z17: íconos nuevos de pan, carrito, restaurante y escuela. Tarda 215 ms en dibujar y 70 ms en nombres + íconos.
+- **Pedidos del usuario:**
+  - No aparecen todos los puntos de interés.
+  - Hay que achicar la letra de los nombres de calles.
+
+### Fuentes del sistema: `lv_ext_set_local_font(obj, tam, color)` (exportada, 0x10124719)
+- Se descompone así: `fuente = f_10017e68(tam & 0xFF)`, luego se fija esa fuente de texto y `color` (RGB565).
+- `0x10017e68`: si `tam` va de 0 a 11 es un **índice**: 0→16 px, 1→22, 2→26, 3→32, 4→40, 5→56, 6→64, 7→72, 8→18, 9→80, 10→48, 11→32. Si es mayor que 11, se pasa tal cual como tamaño en px.
+- `0x1011f3c8(px)` busca en la lista de fuentes FreeType registradas la que tiene ese tamaño. Si no la encuentra, avisa por consola y devuelve la primera. **Solo sirven los tamaños de la tabla; el más chico es 16 px.**
+
+## Diseño en Figma (8 de diciembre de 2026)
+- Archivo de Figma "Mapa reloj – temas" (en los borradores del usuario). Copia en el repositorio: `diseno/` (`temas.json` con los valores de las variables, `pantallas/*.png` con las 10 pantallas).
+- Colección de variables "Mapa", un modo por tema (10, el máximo del plan Pro): Claro, Oscuro (rojo), Plano claro, Plano azul, Oscuro amarillo, morado, verde y gris, Póster rojo y Póster turquesa.
+  - `mapa/*` = colores 0–13 de la paleta del búfer del mapa (`mapa/textura` = 13, rayado de las cuadras; igual al fondo = sin rayado).
+  - `capa/*` = colores de las capas LVGL (rótulos, flecha, íconos); `ancho/*` = ancho de línea a z17.
+- Geometría real para Figma: `make svg-viquez` (`visor/host_svg.c`) exporta la vista de Plaza Víquez z17 como trazados SVG en px de pantalla, con rótulos e íconos tal como los coloca la esfera.
+- Del diseño al código: `herramientas/temas_figma.py --tema <tema>` genera `visor/tema_<tema>.h` (VM_COLORES, VM_ETAPAS, TEMA_*). Los anchos de z15/z16/z18 se escalan desde z17 (×0,4, ×0,65, ×1,5). Si el borde de una vía es del mismo color que el relleno, su etapa se omite.
+- Para actualizar: cambiar en Figma, volver a exportar las variables a `diseno/temas.json` y recompilar.
+
+### Resultado p16 (8 de diciembre de 2026, 14:15) ✅
+- Se instaló en 2 min 21 s: 29 archivos y 4,49 MB (entireStart 14:13:28 → EntireEndRsp 14:15:49), sin errores ni ANR. Log: `datos/logs/instalacion_p16.log`.
+- Foto en z17: calles turquesa y crema, nombres sobre el fondo del tema, íconos crema y cono claro. Tarda 183 ms en dibujar (antes 193–215 ms: hay menos etapas de borde) y 72 ms en nombres + íconos. Quedan 123 KB de RAM libre, igual que antes.
+- En la foto el fondo se ve más claro que en Figma, pero es la exposición de la cámara. **El usuario confirma que a simple vista el fondo es oscuro, como en Figma, y que todo se ve bien:** rayado de cuadras, calles, nombres e íconos. El tema "Póster turquesa" queda aprobado.
+- Sigue apareciendo "dato viejo" (pendiente: probar caminando).
+
+### p16 (compilada, 8 de diciembre de 2026): tema "Póster turquesa"
+- p15 con el tema de Figma, mediante `make p16 TEMA=poster_turquesa` (es el valor por defecto; `temas_figma.py --lista` muestra los demás).
+- Calles turquesa (#3CCBB2, 2–3 px a z17) y principales crema (#F1F6D8, 6 px) sobre fondo #0E4A47, sin bordes: 5 etapas de línea menos.
+- **Rayado de las cuadras:** etapa especial `VM_RAYADO` de vmapa.h, color 13 (#062E2C) en los píxeles con (x − y) % 6 == 0, fija a la pantalla. Va sobre los edificios y debajo de parques, agua y calles. Son unas 36 000 escrituras de píxel, menos de 1 ms en la Mac.
+- Rótulos, texto de diagnóstico y créditos con el fondo del mapa al 85 % y el texto #F1F6D8; el punto sin brújula usa el acento.
+- Flecha y cono crema (`flecha.py --lado 32 --cono 56 --radio 85`). Íconos con un solo estilo: círculo crema, pictograma turquesa y borde de 2 px del fondo (`iconos_poi.py --color`).
+- Vista previa en la Mac: `make vista-tema` → `build/vista/poster_turquesa_z17.ppm`. Coincide con la pantalla de Figma.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p16.zip`, 3 391 479 B, MD5 093e4e4c2ae37f1391190404043766f0. El .so pesa 129 176 B (igual que la p15).
+- Pendiente del diseño: la hora en lugar del diagnóstico (con 32 px, la fuente registrada más cercana a los 30 px de Figma).
+
+### p15 (compilada, 8 de diciembre de 2026): letra de 16 px y más puntos de interés
+- **Instalación (13:13):** 29 archivos y 4,49 MB en 2 min 18 s (entireStart 13:10:55 → EntireEndRsp 13:13:13), sin errores ni ANR. Log: `datos/logs/instalacion_p15.log`.
+- Nombres de calles y texto de diagnóstico con `lv_ext_set_local_font(obj, 0, color)`, es decir, 16 px. Antes se usaba la fuente pequeña del tema, de unos 22–26 px. El recuadro de diagnóstico se achica y deja más espacio.
+- **Por qué faltaban puntos** (depuración con `cc -DVM_DEPURAR host_vista.c`): en Plaza Víquez z17 había 14 candidatos y solo se colocaban 4.
+  - Se exigía que el ícono entero cupiera en el círculo; ahora basta con su centro.
+  - La reserva de la flecha era de 64×64 px; ahora es de 40×40.
+  - El tope era de 12/16 íconos; ahora es de 24 en z17 y z18, con hasta 96 candidatos, y los íconos pueden tocarse entre sí.
+  - **Resultado en la vista previa:** Plaza Víquez z17 pasa de 4 a 8 íconos. En el centro de San José z17 hay 24 (el máximo) de 96 o más candidatos.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p15.zip`, 3 397 919 B, MD5 6c764d7ad07caa52aeb2737983cc0080. Usa los mismos datos VMAP v4 que la p14.
 
 ### Resultado p13 (8 de diciembre de 2026, 12:34) ✅
 - Se instaló en 2 min 51 s (5,7 MB), sin errores. Log: `datos/logs/instalacion_p13.log`.

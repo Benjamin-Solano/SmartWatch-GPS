@@ -46,7 +46,7 @@ typedef struct { int32_t nombre; int16_t x, y; uint16_t largo; uint8_t rango; } 
    5 universidad, 6 parada, 7 supermercado, 8 pulpería, 9 panadería, 10 ferretería, 11 restaurante,
    12 comida rápida, 13 café (menor = más importante) */
 #define VM_P_BASE 32
-#define VM_MAX_POI 64
+#define VM_MAX_POI 96
 typedef struct { int32_t nombre; int16_t x, y; uint8_t tipo; } vm_poi_t;
 typedef struct { uint8_t *datos; uint32_t n; uint16_t c, f; uint8_t rej, visible; } vm_celda_t;
 
@@ -300,6 +300,14 @@ static void vm_segmento(vm_t *vm, int32_t ax, int32_t ay, int32_t bx, int32_t by
 }
 
 /* ---- estilo ---- */
+/* Etapas de dibujo en orden; ancho por zoom z15, z16, z17, z18 (px; en áreas, 1 = dibujar; en el rayado,
+   el paso en px). rango > 0: en esta etapa se buscan candidatos a rótulo (importancia de la vía, 1..5) */
+typedef struct { uint8_t clase, color, ancho[4], rango; } vm_etapa_t;
+#define VM_RAYADO 0xFE          /* etapa especial: rayado diagonal en toda la vista (textura de las cuadras) */
+#ifdef TEMA_H
+/* Tema generado desde Figma (herramientas/temas_figma.py): VM_COLORES, VM_ETAPAS, TEMA_* */
+#include TEMA_H
+#else
 /* Paleta (índice -> RGB) */
 static const uint32_t VM_COLORES[16] = {
     0xF2EFE9, /* 0 fondo */      0xAAD3DF, /* 1 agua */       0xC8E6B0, /* 2 verde */
@@ -308,9 +316,6 @@ static const uint32_t VM_COLORES[16] = {
     0xC9A06A, /* 9 borde prim. */ 0xE892A2, /* 10 autopista */ 0xB8586C, /* 11 borde autop. */
     0x7FB3D0, /* 12 río */        0x333333, /* 13 texto */     0xFFFFFF, /* 14 */  0x000000, /* 15 */
 };
-/* Etapas de dibujo en orden; ancho por zoom z15, z16, z17, z18 (px; en áreas, 1 = dibujar) */
-/* rango > 0: en esta etapa se buscan candidatos a rótulo (importancia de la vía, 1..5) */
-typedef struct { uint8_t clase, color, ancho[4], rango; } vm_etapa_t;
 static const vm_etapa_t VM_ETAPAS[] = {
     { A_AGUA,  1,  { 1, 1, 1, 1 }, 0 },
     { A_VERDE, 2,  { 1, 1, 1, 1 }, 0 },
@@ -330,6 +335,7 @@ static const vm_etapa_t VM_ETAPAS[] = {
     { L_AUTO, 10,  { 3, 6, 10, 15 }, 0 },
     { VM_P_BASE, 0, { 1, 1, 1, 1 }, 0 },    /* no dibuja: recoge los puntos de interés */
 };
+#endif
 /* tipo máximo de punto de interés por zoom z15..z18 */
 static const uint8_t VM_POI_MAX[4] = { 3, 5, 15, 15 };
 
@@ -540,11 +546,18 @@ static int vm_colocar_poi(vm_t *vm, int max, int lado, const vm_caja_t *res, int
         const vm_poi_t *c = &vm->poi[orden[j]];
         vm_caja_t b = { (int16_t)(c->x - lado / 2), (int16_t)(c->y - lado / 2), (int16_t)(c->x - lado / 2 + lado),
                         (int16_t)(c->y - lado / 2 + lado) };
-        if (!vm_en_circulo(b.x0, b.y0) || !vm_en_circulo(b.x1, b.y0) || !vm_en_circulo(b.x0, b.y1) || !vm_en_circulo(b.x1, b.y1))
+        if (!vm_en_circulo(c->x, c->y)) {               /* basta con que el centro se vea */
+#ifdef VM_DEPURAR
+            printf("poi tipo %d (%d,%d): fuera del circulo\n", c->tipo, c->x, c->y);
+#endif
             continue;
+        }
         int libre = 1;
         for (int i = 0; i < nres && libre; i++) if (vm_solapa(&b, &res[i], 2)) libre = 0;
-        for (int i = 0; i < puestos && libre; i++) if (vm_solapa(&b, &out[i], 2)) libre = 0;
+        for (int i = 0; i < puestos && libre; i++) if (vm_solapa(&b, &out[i], 0)) libre = 0;   /* pueden tocarse */
+#ifdef VM_DEPURAR
+        if (!libre) printf("poi tipo %d (%d,%d): tapa algo\n", c->tipo, c->x, c->y);
+#endif
         if (!libre) continue;
         idx[puestos] = orden[j];
         out[puestos++] = b;
@@ -594,6 +607,11 @@ static void vm_dibujar(vm_t *vm, uint32_t cx, uint32_t cy, int z)
         const vm_etapa_t *et = &VM_ETAPAS[e];
         int ancho = et->ancho[iz];
         if (!ancho) continue;
+        if (et->clase == VM_RAYADO) {                /* líneas "\" fijas a la pantalla: (x - y) % paso == 0 */
+            for (int y = 0; y < VM_H; y++)
+                for (int x = y % ancho; x < VM_W; x += ancho) vm_px(vm, x, y, et->color);
+            continue;
+        }
         for (int i = 0; i < nv; i++) {
             const vm_celda_t *k = vis[i];
             int32_t ox = (int32_t)(g->x0 + ((uint32_t)k->c << cs) - cx);

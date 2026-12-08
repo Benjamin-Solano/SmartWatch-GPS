@@ -11,7 +11,7 @@ host, d, lat, lon, z, out = sys.argv[1:7]
 r = subprocess.run([host, d, lat, lon, z, out + '.ppm'], capture_output=True, text=True, check=True).stdout
 print('\n'.join(l for l in r.strip().splitlines() if not l.startswith(('ROT', 'POI'))))
 im = Image.open(out + '.ppm').convert('RGB'); dr = ImageDraw.Draw(im, 'RGBA')
-f = ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial.ttf', 19)
+f = ImageFont.truetype('/System/Library/Fonts/Supplemental/Arial.ttf', 14)
 for l in r.splitlines():
     if l.startswith('ROT '):
         _, x0, y0, x1, y1, t = l.split(' ', 5); x0, y0, x1, y1 = map(int, (x0, y0, x1, y1))
@@ -23,6 +23,6 @@ for l in r.splitlines():
         _, t, x0, y0 = l.split(); t = int(t)
         if t not in ic: ic[t] = iconos_poi.icono(*iconos_poi.TIPOS[t], 26, 14)
         im.paste(ic[t], (int(x0), int(y0)), ic[t])
-dr.rectangle((120, 20, 346, 150), outline=(255, 0, 0, 120))
+dr.rectangle((140, 28, 326, 100), outline=(255, 0, 0, 120))
 m = Image.new('L', im.size, 0); ImageDraw.Draw(m).ellipse((0, 0, 465, 465), fill=255)
 bg = Image.new('RGB', im.size, 'black'); bg.paste(im, (0, 0), m); bg.save(out)

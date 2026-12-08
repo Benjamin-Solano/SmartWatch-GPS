@@ -7,8 +7,9 @@ __pycache__/
 # --- Salidas de compilación (se regeneran con make) ---
 visor/build/
 visor/flecha.h
-visor/flecha_cono.h
-visor/iconos_poi.h
+visor/flecha_*.h
+visor/iconos_*.h
+visor/tema_*.h
 
 # --- Material propietario de terceros (Mibro / SiFli): NO redistribuir ---
 # APK de Mibro Fit y su descompilación, firmware y OTA, desensamblado y cadenas del firmware,

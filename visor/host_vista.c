@@ -32,7 +32,7 @@ static void vm_free(void *p) { free(p); }
 #include "vmapa.h"
 
 /* Ancho aproximado de la fuente pequeña del reloj (se ajusta con la foto) */
-static int ANCHO_LETRA = 11, ALTO_LETRA = 26;
+static int ANCHO_LETRA = 8, ALTO_LETRA = 20;   /* fuente de 16 px (p15) */
 static char TEXTOS[16][64];
 static int medir(void *ctx, int hueco, int32_t nombre, int *w, int *h)
 {
@@ -71,13 +71,13 @@ int main(int argc, char **argv)
     double ms2 = (clock() - t1) * 1000.0 / CLOCKS_PER_SEC;
     printf("z%d X=%u Y=%u celdas=%u elementos=%u puntos=%u leidos=%u recortes=%u  %.1f ms (cache %.1f ms)\n", z, X, Y,
            vm.celdas, vm.elementos, vm.puntos, vm.bytes_leidos, vm.recortes, ms, ms2);
-    static const int MAX_POI[4] = { 5, 8, 12, 16 };   /* igual que la esfera */
-    vm_caja_t res[2 + 8] = { { 120, 20, 346, 150 }, { 203, 203, 263, 263 } };   /* texto de arriba, flecha */
+    static const int MAX_POI[4] = { 5, 8, 24, 24 };   /* igual que la esfera */
+    vm_caja_t res[2 + 8] = { { 140, 28, 326, 100 }, { 213, 213, 253, 253 } };   /* texto de arriba, flecha */
     vm_caja_t cajas[16];
     int nr = vm_rotular(&vm, 8, medir, NULL, res, 2, cajas);
     for (int i = 0; i < nr; i++) res[2 + i] = cajas[i];        /* los íconos van donde no hay nombres */
-    vm_caja_t cpoi[16];
-    uint8_t ipoi[16];
+    vm_caja_t cpoi[24];
+    uint8_t ipoi[24];
     int np = vm_colocar_poi(&vm, MAX_POI[z - 15], 26, res, 2 + nr, cpoi, ipoi);
     printf("puntos=%d iconos=%d\n", vm.npoi, np);
     for (int i = 0; i < np; i++)

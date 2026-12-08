@@ -1,0 +1,52 @@
+# Diseño del mapa
+
+Temas visuales de la esfera de mapa (466×466, redonda), diseñados en Figma (archivo "Mapa reloj – temas").
+
+Cada pantalla usa la geometría real de Plaza Víquez a z17. La exporta `make svg-viquez` (`visor/host_svg.c`) con el mismo
+`vmapa.h` que el reloj. Los rótulos y los íconos están donde los coloca la esfera.
+
+Datos del mapa en las capturas: © colaboradores de OpenStreetMap (ODbL). Íconos: Maki y Temaki (CC0).
+
+## Contenido
+
+- `temas.json`: valores de las variables de Figma (colección "Mapa", un modo por tema).
+  - `mapa/*`: los 14 colores de la paleta del búfer del mapa, índices 0–13.
+  - `capa/*`: colores de las capas LVGL (texto, acento, íconos).
+  - `ancho/*`: anchos de línea en px a z17.
+- `pantallas/`: captura de cada tema.
+
+| Tema | Archivo | Idea |
+|---|---|---|
+| Claro | `claro.png` | Póster blanco y negro, acento naranja |
+| Oscuro | `oscuro_rojo.png` | Calles principales rojo neón, secundarias rojo tenue |
+| Oscuro amarillo / morado / verde / gris | `oscuro_*.png` | El oscuro con otro tono |
+| Plano claro | `plano_claro.png` | Líneas finas negras sobre blanco, parques verdes |
+| Plano azul | `plano_azul.png` | Plano arquitectónico: solo azul y blanco |
+| Póster rojo | `poster_rojo.png` | Carmesí con calles crema y rayado de cuadras |
+| **Póster turquesa** | `poster_turquesa.png` | Verde azulado con calles turquesa y crema y rayado de cuadras. **Es el de las pruebas en el reloj (p16).** |
+
+## Del diseño al reloj
+
+```sh
+.venv/bin/python -I herramientas/temas_figma.py --lista          # temas disponibles
+cd visor && make vista-tema TEMA=poster_turquesa                 # vista previa en la Mac
+cd visor && make paquete-p16 TEMA=poster_turquesa                # esfera de prueba
+```
+
+`herramientas/temas_figma.py` convierte un tema en `visor/tema_<tema>.h`:
+
+- la paleta de 16 colores;
+- las etapas de dibujo con los anchos por zoom, que se escalan desde z17;
+- el rayado de cuadras, si `mapa/textura` es distinto del fondo;
+- los colores RGB565 de rótulos y flecha.
+
+La flecha y los íconos se generan con los colores del tema (`flecha.py`, `iconos_poi.py --color`).
+
+**Si cambias algo en Figma,** vuelve a exportar las variables a `temas.json` (mismo formato) y recompila.
+
+**Límites del reloj:**
+
+- 16 colores en el mapa.
+- Líneas sin suavizado.
+- Fuentes del sistema: 16/18/22/26/32/40/48 px y otras más grandes.
+- Los íconos y la flecha son imágenes ARGB aparte, así que esos sí pueden tener suavizado y transparencia.
