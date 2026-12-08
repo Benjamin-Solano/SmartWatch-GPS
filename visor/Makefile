@@ -13,7 +13,9 @@
 #   make p8 / paquete-p8 -> solo Plaza Víquez + flecha orientada por la brújula del reloj
 #   make p9 / paquete-p9 -> Plaza Víquez z17+z18 + flecha con cono de visión
 #   make p10 / paquete-p10 -> diagnóstico de almacenamiento (statfs de particiones + recorrido de /dyn)
-#   make verificar  -> analiza las importaciones contra datos/v1102/exports_hcpu.tsv
+#   make p11 / paquete-p11 -> mapa VECTORIAL de la GAM (mapas/gam_vectorial, vmapa.h)
+#   make vista-p11 -> vistas previas con el mismo código de dibujo (build/vista/)
+#   make verificar -> analiza las importaciones contra datos/v1102/exports_hcpu.tsv
 #   make clean
 
 CC      := arm-none-eabi-gcc
@@ -105,6 +107,24 @@ paquete-p10: build/p10/wf_30220.so
 	$(PY) ../herramientas/rearmar_zip.py $(BASE) ../pruebas/LITE3_41304_1_dial_p10.zip \
 	  dyn/dynamic_app/watchface/installer/wf_30220.so=build/p10/wf_30220.so
 
+# p11: mapa vectorial (archivos ezip/v_idx.bin y ezip/v_NNN.bin con el CRC Mibro al final)
+VECTORIAL := ../mapas/gam_vectorial
+p11: build/p11/wf_30220.so
+build/p11/wf_30220.so: vmapa.h flecha_cono.h
+paquete-p11: build/p11/wf_30220.so
+	mkdir -p build/piezas_p11
+	cp $(VECTORIAL)/v_*.bin build/piezas_p11/
+	for f in build/piezas_p11/*.bin; do $(PY) ../herramientas/crc_mpeg2.py anadir $$f > /dev/null; done
+	$(PY) ../herramientas/rearmar_zip.py $(BASE) ../pruebas/LITE3_41304_1_dial_p11.zip \
+	  dyn/dynamic_app/watchface/installer/wf_30220.so=build/p11/wf_30220.so \
+	  $$(for f in build/piezas_p11/*.bin; do printf '+$(EZIP)/%s=%s ' $$(basename $$f) $$f; done)
+build/host_vista: host_vista.c vmapa.h
+	mkdir -p build
+	cc -O2 -Wall -Wextra -o $@ host_vista.c
+vista-p11: build/host_vista
+	mkdir -p build/vista
+	for z in 15 16 17 18; do build/host_vista $(VECTORIAL) 9.9233 -84.0766 $$z build/vista/viquez_z$$z.ppm; done
+
 build/%/wf_30220.so: %_*.c dlmodule.ld
 	mkdir -p build/$*
 	$(CC) $(CFLAGS) $(LDFLAGS) -o build/$*/$*.elf $<
@@ -117,4 +137,4 @@ verificar: build/p2/wf_30220.so build/p3/wf_30220.so build/p4/wf_30220.so build/
 clean:
 	rm -rf build
 
-.PHONY: p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 verificar clean
+.PHONY: p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 verificar clean

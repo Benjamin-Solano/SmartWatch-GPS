@@ -31,3 +31,4 @@ datos/logs/
 datos/osm_pbf/
 datos/osm_cache/
 mapas/*/[0-9]*/
+mapas/*/v_*.bin

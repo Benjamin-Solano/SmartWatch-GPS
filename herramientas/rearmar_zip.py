@@ -33,6 +33,11 @@ def main():
     pares = [a.split('=', 1) for a in sys.argv[3:]]
     reemplazos = {k: open(v, 'rb').read() for k, v in pares if not k.startswith('+')}
     nuevas = [(k[1:], open(v, 'rb').read()) for k, v in pares if k.startswith('+')]
+    # El reloj rechaza con "Device Reponse Error Code:21" los archivos cuyo tamaño no es múltiplo
+    # de 4 (p11, 8 de diciembre de 2026): todos los aceptados hasta entonces lo eran.
+    for k, v in list(reemplazos.items()) + nuevas:
+        if len(v) % 4:
+            sys.exit(f'{k}: {len(v)} B no es múltiplo de 4 (el reloj lo rechaza con el error 21)')
     d = open(src, 'rb').read()
     e = d.rindex(EOCD)
     n_total, cd_size, cd_off = struct.unpack_from('<HII', d, e + 10)

@@ -311,6 +311,45 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
 - ~~p8: solo Plaza Víquez + flecha orientada por la brújula~~ hecho ✅
 - ~~p9: z17 + z18 y cono de visión~~ hecho ✅
 - ~~p10: diagnóstico de almacenamiento~~ hecho ✅ (`/dyn` = 14,6 MiB, con 14,0 libres)
+- ~~p11: mapa vectorial de toda la GAM dibujado en el reloj~~ hecho ✅ (193 ms por vista en z17, 123 KB de RAM libre)
+
+### p11 (compilada, 8 de diciembre de 2026): mapa VECTORIAL de la GAM
+- **Datos:** `herramientas/generar_vectorial.py` (pyosmium + shapely) genera `mapas/gam_vectorial`, con bbox -84,26 9,83 -83,85 10,10 y formato VMAP v1 (descrito en el encabezado del script).
+  - Coordenadas: píxeles de mundo Web Mercator en z20 (1 u ≈ 0,147 m). En pantalla, `px = (X - centro) >> (20 - z)`.
+  - Rejilla «detalle» (para z17/z18): celdas de 2^11 u (≈300 m), simplificación de 1 m y todas las clases. 14 680 celdas con datos; la mayor pesa 10,5 KB.
+  - Rejilla «general» (para z15/z16): celdas de 2^13 u (≈1,2 km) y simplificación de 4 m, sin edificios, sendas ni servicio. La mayor celda pesa 4,3 KB.
+  - Total: 4,50 MB de datos en 23 archivos `v_NNN.bin` de ≤200 KB, más un índice `v_idx.bin` de 130 KB. Todo va en `ezip/` con el CRC Mibro.
+  - Por clase en «detalle»: edificios 1,17 MB, calles 0,67, verde 0,64, servicio 0,41, ríos 0,24, sendas 0,18 MB.
+  - Proyección del teléfono → z20: X lineal, Y cuadrática ajustada; error < 2 u (0,3 m) en toda la GAM.
+- **Dibujo:** `visor/vmapa.h` es portable y lo comparten la esfera y `visor/host_vista.c` (`make vista-p11` hace las vistas previas en la Mac).
+  - Búfer LVGL `INDEXED_4BIT` de 466×466 (106 KB más la paleta de 16 colores).
+  - Áreas con relleno par-impar por línea de barrido; líneas gruesas como cuadriláteros con extremos cuadrados; Bresenham para 1 px.
+  - 16 etapas por zoom: áreas, ríos, tren, sendas, bordes y rellenos de las vías. Caché de 20 celdas.
+- **Comprobado en la Mac:**
+  - Alineación exacta con las piezas de OSM: la correlación da 0 px de desfase.
+  - 1–2 ms por vista. En el M33 se espera del orden de 100 ms.
+- **Esfera `visor/p11_vector.c`** (ubicación, brújula y flecha con cono como en la p9):
+  - La vista sigue la posición y se redibuja si esta se mueve 6 px o más.
+  - Un toque cambia el zoom: 17 → 18 → 15 → 16.
+  - El texto muestra los ms de dibujo, las celdas, los KB leídos y el mayor bloque de RAM libre (búsqueda binaria con `rt_malloc`).
+  - `.so` de 97 KB, sin `.bss`, con 55 importaciones exportadas.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p11.zip` (rehecho), 3 986 876 B, MD5 77717d3769833716b8ea2ba2fac15684. Son 41 archivos y 5,0 MB en el reloj.
+
+### Resultado p11 (8 de diciembre de 2026, 10:56) ✅ EL MAPA VECTORIAL FUNCIONA EN EL RELOJ
+- Segundo intento, con los archivos alineados a 4 bytes: se instaló en 2 min 29 s (entireStart 10:54:09 → EntireEndRsp 10:56:38). Eran 5 007 264 B (≈34 KB/s), sin errores ni ANR. **Esto confirma que el error 21 venía del tamaño no alineado.**
+- Foto en z17: dibuja calles, edificios, parque y avenidas (naranja) con la flecha y el cono encima.
+  - **193 ms** el primer dibujo (9 celdas, 31 KB leídos de la flash).
+  - **RAM libre: 123 KB** como mayor bloque, después de reservar los ~130 KB nuestros (búfer de 106 KB, puntos de 24 KB y celdas).
+- Pendiente: medir z18/z15/z16 (z15 es la vista más cargada), ver el redibujo al moverse y probar el GPS en movimiento.
+
+### Primer intento de la p11 (8 de diciembre de 2026, 10:40) ❌: archivos con tamaño no múltiplo de 4
+- El reloj aceptó el inicio y el espacio (`needTotalBlock=2456`, `blockLeft=7368`). Pero al **inicio del primer archivo** (`v_005.bin`, 204 797 B) respondió `03 00 15 00` y el SDK dio `Device Reponse Error Code:21`; no llegó a enviar datos. Log: `datos/logs/instalacion_p11.log`.
+- Después, Mibro Fit reinstaló sola la esfera ORIGINAL (8 archivos, 297 KB, OK). El reloj quedó bien.
+- ⚠️ Tras el fallo, Mibro Fit **sobrescribió `DCIM/dial/41304_1_dial.zip`** con la esfera original, que descargó de nuevo (149 369 B, 10:40). Las dos instalaciones siguientes (10:45 y 10:49) fueron de la original. **Después de cualquier fallo hay que volver a hacer el push** y comprobar el MD5 en el teléfono.
+- **Causa probable:** todos los archivos aceptados en p0–p10 y en las esferas oficiales miden un múltiplo de 4 bytes; los `v_*.bin` no lo eran.
+- **Arreglos:**
+  - `generar_vectorial.py` rellena con ceros cada archivo hasta un múltiplo de 4.
+  - `rearmar_zip.py` se niega a empaquetar archivos de tamaño no alineado.
 
 ## Almacenamiento del reloj (8 de diciembre de 2026)
 - **Medido con la p10 (8 de diciembre de 2026, 10:10):** `blockLeft` **SÍ es el espacio libre de `/dyn`** en bloques de 2 KiB, medido con la esfera anterior ya borrada.

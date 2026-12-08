@@ -1,3 +1,4 @@
 osmium
 pillow
 requests
+shapely
