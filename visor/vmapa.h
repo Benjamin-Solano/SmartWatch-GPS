@@ -48,7 +48,11 @@ typedef struct { int32_t nombre; int16_t x, y; uint16_t largo; uint8_t rango; } 
 #define VM_P_BASE 32
 #define VM_MAX_POI 96
 typedef struct { int32_t nombre; int16_t x, y; uint8_t tipo; } vm_poi_t;
-typedef struct { uint8_t *datos; uint32_t n; uint16_t c, f; uint8_t rej, visible; } vm_celda_t;
+/* Índice por clase de una celda (los elementos vienen ordenados por clase desde generar_vectorial.py):
+   ini[c] = desplazamiento del primer elemento de clase >= c, para c = 0..VM_P_BASE; ini[VM_P_BASE + 1] = n.
+   indexada = 0 si la celda no está ordenada o es mayor de 64 KB: entonces se recorre entera. */
+#define VM_N_INI (VM_P_BASE + 2)
+typedef struct { uint8_t *datos; uint32_t n; uint16_t c, f; uint8_t rej, visible, indexada; uint16_t ini[VM_N_INI]; } vm_celda_t;
 
 typedef struct {
     int ok;
@@ -132,6 +136,53 @@ static void vm_proyectar(const vm_t *vm, int32_t lat_e7, int32_t lon_e7, uint32_
 }
 
 /* ---- caché de celdas ---- */
+/* Salta un elemento sin decodificar sus coordenadas más de lo necesario; devuelve su clase (o -1) */
+static int vm_saltar(const uint8_t **pp, const uint8_t *fin)
+{
+    const uint8_t *p = *pp;
+    if (p >= fin) return -1;
+    uint8_t clase = *p++;
+    if (clase & 0x80) {
+        clase &= 0x7F;
+        vm_varint(&p, fin);
+    }
+    uint32_t nan = 1;
+    if (clase >= VM_P_BASE)
+        nan = 0;
+    else if (clase < 16)
+        nan = vm_varint(&p, fin);
+    if (nan == 0) {                                 /* punto de interés: x, y */
+        vm_varint(&p, fin);
+        vm_varint(&p, fin);
+    }
+    for (uint32_t a = 0; a < nan && p < fin; a++) {
+        uint32_t npts = vm_varint(&p, fin);
+        for (uint32_t i = 0; i < 2 * npts && p < fin; i++)
+            while (p < fin && (*p++ & 0x80)) {}
+    }
+    *pp = p;
+    return clase;
+}
+
+static void vm_indexar(vm_celda_t *k)
+{
+    k->indexada = 0;
+    if (!k->datos || k->n > 0xFFFF) return;
+    const uint8_t *p = k->datos, *fin = k->datos + k->n;
+    int sig = 0, ant = 0;                           /* sig = próxima clase cuyo inicio falta anotar */
+    while (p < fin) {
+        uint16_t pos = (uint16_t)(p - k->datos);
+        int c = vm_saltar(&p, fin);
+        if (c < 0) break;
+        if (c > VM_P_BASE) c = VM_P_BASE;           /* todos los puntos de interés juntos */
+        if (c < ant) return;                        /* no está ordenada */
+        ant = c;
+        while (sig <= c) k->ini[sig++] = pos;
+    }
+    while (sig < VM_N_INI) k->ini[sig++] = (uint16_t)k->n;
+    k->indexada = 1;
+}
+
 static vm_celda_t *vm_celda(vm_t *vm, int r, int c, int f)
 {
     vm_celda_t *libre = NULL;
@@ -171,6 +222,7 @@ static vm_celda_t *vm_celda(vm_t *vm, int r, int c, int f)
         return NULL;
     }
     vm->bytes_leidos += n;
+    vm_indexar(libre);
     return libre;
 }
 
@@ -407,6 +459,15 @@ static void vm_celda_etapa(vm_t *vm, const vm_celda_t *k, int32_t ox, int32_t oy
 {
     int rmin = VM_RANGO_MIN[iz];
     const uint8_t *p = k->datos, *fin = k->datos + k->n;
+    if (k->indexada) {                              /* solo el tramo de la clase de esta etapa */
+        int c = et->clase;
+        if (c >= VM_P_BASE) {
+            p = k->datos + k->ini[VM_P_BASE];
+        } else if (c < VM_P_BASE) {
+            p = k->datos + k->ini[c];
+            fin = k->datos + k->ini[c + 1];
+        }
+    }
     while (p < fin) {
         uint8_t clase = *p++;
         int32_t nombre = -1;

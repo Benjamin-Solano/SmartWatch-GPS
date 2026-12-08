@@ -20,6 +20,10 @@
 #   make p16 / paquete-p16 [TEMA=poster_turquesa] -> p15 con un tema de Figma (diseno/temas.json); make vista-tema para verlo en la Mac
 #   make p17 / paquete-p17 -> p16 con la hora arriba (diseño de Figma) y el diagnóstico en la consola
 #   make p18 / paquete-p18 -> p17 con la ubicación en vivo (modo deporte del firmware v1102, EXPERIMENTO)
+#   make p19 / paquete-p19 -> p18b más rápida (archivos abiertos, caché de nombres, fijación cada 250 ms) + tiempos en pantalla
+#   make p20 / paquete-p20 -> p19 con el dibujo indexado por clase (vmapa.h) y la flecha sin antialias
+#   make p21 / paquete-p21 -> p20 con el cono más corto (radio 60) y redibujo cada 12 px
+#   make p22 / paquete-p22 -> VERSIÓN ESTABLE: p21 sin la línea de diagnóstico
 #   make vista-p11 ->vistas previas con el mismo código de dibujo (build/vista/)
 #   make verificar -> analiza las importaciones contra datos/v1102/exports_hcpu.tsv
 #   make clean
@@ -143,6 +147,10 @@ flecha_%.h: ../herramientas/flecha.py $(TEMA_DEP)
 	../.venv/bin/python -I ../herramientas/flecha.py --lado 32 --cono 56 --radio 85 --cono-alfa 110 \
 	  --relleno "$$($(TEMA_PY) --valor capa/acento)" --borde "$$($(TEMA_PY) --valor mapa/fondo)" \
 	  --cono-color "$$($(TEMA_PY) --valor capa/acento)" > $@
+flechachica_%.h: ../herramientas/flecha.py $(TEMA_DEP)
+	../.venv/bin/python -I ../herramientas/flecha.py --lado 32 --cono 56 --radio 60 --cono-alfa 110 \
+	  --relleno "$$($(TEMA_PY) --valor capa/acento)" --borde "$$($(TEMA_PY) --valor mapa/fondo)" \
+	  --cono-color "$$($(TEMA_PY) --valor capa/acento)" > $@
 iconos_%.h: ../herramientas/iconos_poi.py $(wildcard ../herramientas/iconos/*.svg) $(TEMA_DEP)
 	../.venv/bin/python -I ../herramientas/iconos_poi.py --color "$$($(TEMA_PY) --valor 'capa/poi fondo')" \
 	  --glifo-color "$$($(TEMA_PY) --valor 'capa/poi glifo')" --borde-color "$$($(TEMA_PY) --valor mapa/fondo)" > $@
@@ -170,6 +178,30 @@ build/p18/wf_30220.so: CFLAGS += $(CF_TEMA)
 build/p18/wf_30220.so: vmapa.h tema_$(TEMA).h flecha_$(TEMA).h iconos_$(TEMA).h
 paquete-p18: P := p18
 paquete-p18: build/p18/wf_30220.so
+# p19: p18b más rápida y con medidas de tiempo en pantalla
+p19: build/p19/wf_30220.so
+build/p19/wf_30220.so: CFLAGS += $(CF_TEMA)
+build/p19/wf_30220.so: vmapa.h tema_$(TEMA).h flecha_$(TEMA).h iconos_$(TEMA).h
+paquete-p19: P := p19
+paquete-p19: build/p19/wf_30220.so
+# p20: p19 con el dibujo indexado por clase y la flecha sin antialias
+p20: build/p20/wf_30220.so
+build/p20/wf_30220.so: CFLAGS += $(CF_TEMA)
+build/p20/wf_30220.so: vmapa.h tema_$(TEMA).h flecha_$(TEMA).h iconos_$(TEMA).h
+paquete-p20: P := p20
+paquete-p20: build/p20/wf_30220.so
+# p21: cono más corto (flechachica_<tema>.h) y redibujo cada 12 px
+p21: build/p21/wf_30220.so
+build/p21/wf_30220.so: CFLAGS += -DTEMA_H='"tema_$(TEMA).h"' -DFLECHA_H='"flechachica_$(TEMA).h"' -DICONOS_H='"iconos_$(TEMA).h"'
+build/p21/wf_30220.so: vmapa.h tema_$(TEMA).h flechachica_$(TEMA).h iconos_$(TEMA).h
+paquete-p21: P := p21
+paquete-p21: build/p21/wf_30220.so
+# p22: versión estable (p21 sin la línea de diagnóstico)
+p22: build/p22/wf_30220.so
+build/p22/wf_30220.so: CFLAGS += -DTEMA_H='"tema_$(TEMA).h"' -DFLECHA_H='"flechachica_$(TEMA).h"' -DICONOS_H='"iconos_$(TEMA).h"'
+build/p22/wf_30220.so: vmapa.h tema_$(TEMA).h flechachica_$(TEMA).h iconos_$(TEMA).h
+paquete-p22: P := p22
+paquete-p22: build/p22/wf_30220.so
 paquete-p11: P := p11
 paquete-p12: P := p12
 paquete-p13: P := p13
@@ -180,7 +212,7 @@ paquete-p12: build/p12/wf_30220.so
 paquete-p13: build/p13/wf_30220.so
 paquete-p14: build/p14/wf_30220.so
 paquete-p15: build/p15/wf_30220.so
-paquete-p11 paquete-p12 paquete-p13 paquete-p14 paquete-p15 paquete-p16 paquete-p17 paquete-p18:
+paquete-p11 paquete-p12 paquete-p13 paquete-p14 paquete-p15 paquete-p16 paquete-p17 paquete-p18 paquete-p19 paquete-p20 paquete-p21 paquete-p22:
 	mkdir -p build/piezas_$(P)
 	cp $(VECTORIAL)/v_*.bin build/piezas_$(P)/
 	for f in build/piezas_$(P)/*.bin; do $(PY) ../herramientas/crc_mpeg2.py anadir $$f > /dev/null; done
@@ -213,4 +245,4 @@ verificar: build/p2/wf_30220.so build/p3/wf_30220.so build/p4/wf_30220.so build/
 clean:
 	rm -rf build
 
-.PHONY: p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 p12 paquete-p12 p13 paquete-p13 p14 paquete-p14 p15 paquete-p15 p16 paquete-p16 p17 paquete-p17 p18 paquete-p18 vista-tema verificar clean
+.PHONY: p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 p12 paquete-p12 p13 paquete-p13 p14 paquete-p14 p15 paquete-p15 p16 paquete-p16 p17 paquete-p17 p18 paquete-p18 p19 paquete-p19 p20 paquete-p20 p21 paquete-p21 p22 paquete-p22 vista-tema verificar clean

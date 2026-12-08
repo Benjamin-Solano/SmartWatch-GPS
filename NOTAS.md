@@ -319,6 +319,10 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
 - ~~p16: tema "Póster turquesa" diseñado en Figma (paleta, anchos, rayado de cuadras, flecha e íconos)~~ instalada ✅ (z17: 183 + 72 ms)
 - ~~p17: la hora arriba, como en Figma; el diagnóstico pasa a la consola~~ instalada ✅
 - ~~p18: ubicación en vivo con el modo deporte del firmware (experimento, solo en el Lite3 Pro)~~ funciona ✅ ("GPS · hace 3 s"); p18b corrige la antigüedad ✅
+- ~~p19: más rápida (archivos abiertos, caché de nombres, fijación cada 250 ms) + tiempos en pantalla~~ instalada ✅ (z17: d121, dec96, lv83)
+- ~~p20: dibujo indexado por clase (sin regenerar el mapa) + flecha sin antialias~~ instalada ✅ (z18: d65 → 28 ms)
+- ~~p21: cono más corto (radio 60) + redibujo cada 12 px~~ instalada ✅ (fl 42 → 24 ms)
+- **p22: VERSIÓN ESTABLE** = p21 sin la línea de diagnóstico — compilada
 
 ### Resultado p14 (8 de diciembre de 2026, 12:57) ✅
 - Se instaló en 2 min 21 s (4,49 MB), sin errores. Log: `datos/logs/instalacion_p14.log`.
@@ -385,6 +389,106 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
   - si el punto queda en el sitio correcto (orden lon/lat);
   - si vibra;
   - si al salir de la esfera el reloj sigue normal (notificaciones, menú y deportes).
+
+### p22 (compilada, 8 de diciembre de 2026): VERSIÓN ESTABLE
+- **`visor/p22_estable.c`** = p21 sin la línea de diagnóstico de abajo y sin los `lv_refr_now` forzados que solo servían para medir: LVGL vuelve a refrescar a su ritmo.
+- Los tiempos (dibujo, rótulos, io, nombres, celdas, KB leídos, RAM) siguen saliendo por `rt_kprintf` en cada redibujo.
+- **Qué incluye:**
+  - mapa vectorial de la GAM en z17/z18 (indexado por clase);
+  - tema Póster turquesa, con hora, estado del GPS, rótulos e íconos;
+  - flecha con cono corto que gira con la brújula;
+  - ubicación en vivo del teléfono con el modo deporte del firmware v1102, revisada cada 250 ms;
+  - archivos abiertos y caché de nombres.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p22.zip`, 3 392 693 B, MD5 ff34a0438a6bbebbd41406e9ff7cfd2b, `.so` de 88 568 B (65 importaciones, todas exportadas por el firmware).
+
+### Resultado p21 (8 de diciembre de 2026, 17:37) ✅
+- Se instaló en 2 min 15 s (entireStart 17:35:03 → EntireEndRsp 17:37:18), sin errores ni ANR. Log: `datos/logs/instalacion_p21.log`.
+- **Medidas (ms), fotos de las 5:38 PM:**
+
+  | Vista | d | io | r | n | lv | fl |
+  |---|---|---|---|---|---|---|
+  | z17, primer dibujo (carga de celdas) | 69 | 21 | 26 | 15 | 0* | **24** |
+  | z18, celdas en caché | 28 | 0 | 3 | 0 | **71** | **24** |
+
+  \* `lv` = 0: dibujo hecho en `create`, todavía sin medir.
+- **Flecha:** cada giro baja de 41–45 a **24 ms** (−45 %), como se esperaba de la mitad de área. Ahora caben ~40 giros por segundo.
+- **Pantalla completa:** baja de 81 a 71 ms, porque la flecha es más pequeña.
+- **Del dato a la pantalla** en z18: revisión ≤ 250 ms + 28 + 3 + 71 ≈ 0,1–0,35 s.
+- **Teléfono:** la fijación de Mibro Fit de las 17:38:02 trae hAcc = 100 m. Las de 14–78 m de 17:38:34 a 17:38:56 eran de otra app (Mibro no tenía sesión abierta).
+
+### p21 (compilada, 8 de diciembre de 2026): menos trabajo de pantalla
+- **`visor/p21_ligera.c`** (p20 +):
+  - Cono de la flecha con **radio 60 px** (antes 85): imagen de 120×120 en lugar de 170×170, la mitad de área (`flechachica_<tema>.h`, regla nueva del Makefile; mismos colores y apertura de 56°). Las p16–p20 siguen usando `flecha_<tema>.h`.
+  - **Vuelve el antialias** de la flecha, porque en p20 quitarlo no ahorró tiempo.
+  - **El mapa se redibuja si la posición se movió ≥ 12 px** (antes 6). Cada redibujo cuesta ~30–45 ms de dibujo más ~80 ms de pantalla, y con el error de ~100 m de las fijaciones los saltos pequeños son ruido.
+- Se espera `fl` ≈ 20–25 ms (antes 41–45).
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p21.zip`, 3 393 126 B, MD5 82946b7936b66104384968ee6d821b5a. El `.so` baja de 132 640 a 89 140 B por la imagen más pequeña.
+
+### Resultado p20 (8 de diciembre de 2026, 17:14) ✅
+- Se instaló en 2 min 16 s (entireStart 17:12:02 → EntireEndRsp 17:14:18), sin errores ni ANR. Log: `datos/logs/instalacion_p20.log`.
+- **Medidas (ms), fotos de las 5:20 PM:**
+
+  | Vista | d | io | r | n | lv | fl | p19 |
+  |---|---|---|---|---|---|---|---|
+  | z18, celdas en caché | **28** | 0 | 3 | 0 | 81 | 45 | d65, fl38 |
+  | z17, primer dibujo (carga de celdas) | **66** | 16 | 24 | 18 | 0* | 41 | d121, fl42 |
+
+  \* `lv` = 0 porque ese dibujo se hizo en `create`, antes de `resume`, cuando todavía no se mide.
+- **Dibujo:** z18 pasa de 65 a 28 ms (−57 %, como en la Mac). En z17, los 66 ms incluyen cargar e indexar las celdas (io 16 ms) y la primera lectura de nombres (n 18 ms). Con las celdas ya en caché debería quedar en ~35–45 ms.
+- **La flecha no mejoró** (41–45 ms frente a 38–42): quitar el antialias no influye. El costo está en que LVGL vuelve a componer el mapa indexado bajo el rectángulo de la flecha y el cono girados, no en la rotación. Conviene volver a poner el antialias y atacar el tamaño del cono o la frecuencia de giro.
+- **El refresco de pantalla completo (`lv` ≈ 81 ms) es ahora el mayor costo** de cada movimiento del mapa, por delante del dibujo.
+- **Teléfono:** las fijaciones de Mibro Fit siguen con hAcc = 100 m (17:14:20, 17:17:07, 17:20:13, 17:20:43). Entre 17:14:31 y 17:14:53 llegaron fijaciones de 18–82 m, pero en ese momento Mibro no tenía la sesión abierta: eran de otra app.
+
+### p20 (compilada, 8 de diciembre de 2026): dibujo indexado por clase
+- **Descubrimiento:** `generar_vectorial.py` ya escribe los elementos de cada celda **ordenados por clase**, así que no hace falta cambiar el formato ni regenerar los mapas. Comprobado en las 14 680 celdas de `mapas/gam_vectorial`: ninguna desordenada ni mayor de 64 KB.
+- **`vmapa.h`:**
+  - `vm_indexar` recorre la celda una vez al cargarla, saltando las coordenadas con `vm_saltar`, y guarda en `vm_celda_t.ini[c]` (u16) dónde empieza cada clase c = 0..32. Todos los puntos de interés van juntos en 32.
+  - `vm_celda_etapa` recorre solo `ini[clase] .. ini[clase+1]`; la etapa de puntos de interés, desde `ini[32]` hasta el final.
+  - Si una celda no está ordenada o pasa de 64 KB, se recorre entera como antes. Como las celdas quedan en caché, el índice se hace una sola vez por celda.
+  - Cuesta 68 B por celda en caché (1,4 KB en total).
+- **Comprobado en la Mac:** las imágenes, los rótulos y los puntos de interés son idénticos a los de antes en z17 y z18 (Plaza Víquez) y en 3 posiciones más. El perfil de z17 baja de 0,71 a 0,31 ms (−56 %). En el reloj se espera d ≈ 121 − 96 ≈ 30–40 ms en z17.
+- **`visor/p20_indice.c`** (p19 +): flecha y cono rotados sin antialias, para abaratar `fl` (~40 ms). El diagnóstico queda como `d io r n lv fl` (se quitó `dec`).
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p20.zip`, 3 393 967 B, MD5 5f246b91c200e1a2e9b6e03340cc531c, `.so` de 132 640 B.
+
+### Resultado p19 (8 de diciembre de 2026, 16:57) ✅
+- Se instaló en 2 min 20 s (entireStart 16:55:04 → EntireEndRsp 16:57:24), sin errores ni ANR. Log: `datos/logs/instalacion_p19.log`.
+- **Medidas en el reloj (ms), fotos de las 4:58 PM:**
+
+  | Vista | d (dibujo) | io | dec (×12) | r (rótulos) | n | lv | fl |
+  |---|---|---|---|---|---|---|---|
+  | z17 | 121 | 0 | 96 | 5 | 0 | 83 | 42 |
+  | z18 | 65 | 0 | 48 | 2 | 0 | 79 | 38 |
+
+- **Qué dicen:**
+  - **Decodificar los datos 12 veces es ~80 % del dibujo** (96 de 121 ms en z17, 48 de 65 en z18). Rasterizar de verdad cuesta solo ~25 ms en z17 y ~17 en z18. Ordenar las celdas por clase (una sola decodificación) dejaría z17 en ~35 ms.
+  - El dibujo z17 bajó de 183 ms (p16) a 121 ms, aunque la p19 añade la pasada de medición. Los 183 ms incluían abrir archivos: ahora `io` = 0 con las celdas en caché y los archivos abiertos.
+  - Rótulos: de 72 ms (p16) a 2–5 ms, gracias a la caché de nombres y a los archivos abiertos (`n` = 0).
+  - **El refresco de LVGL pesa:** 80 ms para pintar la pantalla entera tras redibujar, porque convierte la imagen indexada de 4 bits a RGB565 píxel a píxel. Cada giro de la flecha cuesta ~40 ms (la flecha con el cono, 170×170 ARGB rotada con antialias, más el mapa debajo): como mucho ~25 giros por segundo.
+  - **Total desde que llega una fijación hasta verla movida:** ≤ 250 ms (revisión) + 121 (dibujo) + 5 (rótulos) + 83 (pantalla) ≈ 0,2–0,45 s.
+- **Teléfono:** sesión de 16:57:53 a 16:58:33 (40 s). Fijaciones de Mibro Fit cada 30 s exactos (16:57:26, 16:57:56, 16:58:26), todas con hAcc = 100 m.
+
+### p19 (compilada, 8 de diciembre de 2026): más rápida y con medidas en pantalla
+- **Fuente `visor/p19_rapida.c`** (p18b +):
+  - **Fijación cada 250 ms:** la tarea de la brújula compara la hora de S+0x130 con la última vista (un u32) y, si cambió, llama `actualizar` enseguida. Antes había que esperar hasta la vuelta 8 (2 s).
+  - **Archivos abiertos:** tabla de 4 descriptores (índice, nombres y los 2 archivos de datos usados más recientemente) en el estado; `vm_leer` hace solo lseek + read. Si `open` falla, vuelve al open/close de antes. Se cierran en `destroy`.
+  - **Caché de 32 nombres** de calle (id + 40 B) antes de leer `v_nom.bin`.
+- **Línea de diagnóstico temporal** (arriba de "© OpenStreetMap"), en ms: `d` dibujo · `io` lectura de archivos dentro del dibujo · `dec` una pasada que solo decodifica las celdas, ×12 etapas (lo que se ahorraría ordenando las celdas por clase) · `r` rótulos · `n` lectura de nombres dentro de r · `lv` refresco de LVGL tras redibujar (`lv_refr_now`, exportada) · `fl` el mayor refresco al girar la flecha en los últimos ~16 s.
+  - Para medir, el refresco se fuerza con `lv_refr_now(NULL)` al redibujar (si la esfera está activa) y cada vez que gira la flecha. Es el mismo trabajo que LVGL haría un poco después.
+  - La pasada extra de `dec` añade ~1/12 de la decodificación a cada redibujo; se quitará cuando ya no haga falta medir.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p19.zip`, 3 393 804 B, MD5 350550863c610fbb1f01ad2caa7f0456. `.so` de 132 496 B, sin .bss. Importaciones nuevas: `lv_refr_now` y `memcpy`, las dos exportadas.
+
+### Tiempos y latencia del mapa: análisis (8 de diciembre de 2026)
+- **Perfil en la Mac** (mismo `vmapa.h`, Plaza Víquez, tema turquesa; arnés en la carpeta temporal):
+  - z17: 0,88 ms por vista (9 celdas, 2 050 elementos, 9 195 puntos, 33 KB de celdas). Una pasada que solo decodifica todas las celdas cuesta 0,04 ms, y como cada una de las 12 etapas vuelve a decodificar todo, son **0,44 ms: ~50 % del dibujo**. Los edificios (relleno) son el 20 %; limpiar el búfer, menos del 5 %.
+  - z18: 0,26 ms (4 celdas); decodificar repetido ≈ 58 %.
+  - En el reloj la vista z17 tarda 183 ms (~200× la Mac), así que el reparto debería ser parecido, salvo la lectura de archivos.
+- **Archivos:** `vm_leer` hace open + lseek + read + close en **cada** lectura. Una celda nueva = 2 aperturas (índice + datos); un nombre = 2 aperturas (v_nom.bin). Al moverse se cargan celdas nuevas, y cada rótulo nuevo lee su nombre del archivo.
+- **Cadencia:** la tarea corre cada 250 ms, pero `actualizar` (leer la posición y redibujar) solo cada 8 vueltas: una fijación nueva tarda **hasta 2 s** en verse.
+- **Teléfono (app, `SystemLocationClientImpl`):** `requestLocationUpdates("fused", 3000 ms, 0 m)` con la API antigua, que Android trata como **BALANCED** (wifi/celdas, sin GPS).
+  - En `instalacion_p18b.log` todas las fijaciones de Mibro Fit traen **hAcc = 100 m** (las de 14–30 m de las 15:46 eran de otra app). En reposo llega una cada ~30 s. No se puede cambiar desde el reloj, y la orden 0x4E no lleva la precisión.
+  - Las sesiones de 20 s son el tiempo que la pantalla del reloj queda encendida: `pause` manda el 0. Al encender, la primera fijación llega en ~50–100 ms, pero suele ser la última guardada en caché de fused.
+  - Un segundo `pedir(1)` con la sesión abierta lo ignora la app ("App已经在记录手表轨迹"): pedir cada 8 s no reinicia nada.
+- **Sin medir:** el tiempo de LVGL en pantalla. El mapa es una imagen indexada de 4 bits, de 466×466, que LVGL 7 convierte píxel a píxel en cada refresco. La flecha (170×170 ARGB) se rota encima, lo que obliga a recomponer esa zona del mapa cada vez que gira.
 
 ### Resultado p18b (8 de diciembre de 2026, 15:40) ✅
 - Se instaló en 2 min 17 s (entireStart 15:38:25 → EntireEndRsp 15:40:42), sin errores ni ANR. Log: `datos/logs/instalacion_p18b.log`.

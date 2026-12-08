@@ -8,6 +8,7 @@ __pycache__/
 visor/build/
 visor/flecha.h
 visor/flecha_*.h
+visor/flechachica_*.h
 visor/iconos_*.h
 visor/tema_*.h
 
