@@ -14,7 +14,8 @@
 #   make p9 / paquete-p9 -> Plaza Víquez z17+z18 + flecha con cono de visión
 #   make p10 / paquete-p10 -> diagnóstico de almacenamiento (statfs de particiones + recorrido de /dyn)
 #   make p11 / paquete-p11 -> mapa VECTORIAL de la GAM (mapas/gam_vectorial, vmapa.h)
-#   make vista-p11 -> vistas previas con el mismo código de dibujo (build/vista/)
+#   make p12 / paquete-p12 -> p11 + nombres de calles (ezip/v_nom.bin)
+#   make vista-p11-> vistas previas con el mismo código de dibujo (build/vista/)
 #   make verificar -> analiza las importaciones contra datos/v1102/exports_hcpu.tsv
 #   make clean
 
@@ -111,13 +112,20 @@ paquete-p10: build/p10/wf_30220.so
 VECTORIAL := ../mapas/gam_vectorial
 p11: build/p11/wf_30220.so
 build/p11/wf_30220.so: vmapa.h flecha_cono.h
+# p12: p11 + nombres de calles (VMAP v2: también ezip/v_nom.bin)
+p12: build/p12/wf_30220.so
+build/p12/wf_30220.so: vmapa.h flecha_cono.h
+paquete-p11: P := p11
+paquete-p12: P := p12
 paquete-p11: build/p11/wf_30220.so
-	mkdir -p build/piezas_p11
-	cp $(VECTORIAL)/v_*.bin build/piezas_p11/
-	for f in build/piezas_p11/*.bin; do $(PY) ../herramientas/crc_mpeg2.py anadir $$f > /dev/null; done
-	$(PY) ../herramientas/rearmar_zip.py $(BASE) ../pruebas/LITE3_41304_1_dial_p11.zip \
-	  dyn/dynamic_app/watchface/installer/wf_30220.so=build/p11/wf_30220.so \
-	  $$(for f in build/piezas_p11/*.bin; do printf '+$(EZIP)/%s=%s ' $$(basename $$f) $$f; done)
+paquete-p12: build/p12/wf_30220.so
+paquete-p11 paquete-p12:
+	mkdir -p build/piezas_$(P)
+	cp $(VECTORIAL)/v_*.bin build/piezas_$(P)/
+	for f in build/piezas_$(P)/*.bin; do $(PY) ../herramientas/crc_mpeg2.py anadir $$f > /dev/null; done
+	$(PY) ../herramientas/rearmar_zip.py $(BASE) ../pruebas/LITE3_41304_1_dial_$(P).zip \
+	  dyn/dynamic_app/watchface/installer/wf_30220.so=build/$(P)/wf_30220.so \
+	  $$(for f in build/piezas_$(P)/*.bin; do printf '+$(EZIP)/%s=%s ' $$(basename $$f) $$f; done)
 build/host_vista: host_vista.c vmapa.h
 	mkdir -p build
 	cc -O2 -Wall -Wextra -o $@ host_vista.c
@@ -137,4 +145,4 @@ verificar: build/p2/wf_30220.so build/p3/wf_30220.so build/p4/wf_30220.so build/
 clean:
 	rm -rf build
 
-.PHONY: p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 verificar clean
+.PHONY: p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 p12 paquete-p12 verificar clean

@@ -25,7 +25,8 @@ Cabecera v_idx.bin:
   60 u8 shift0, u8 shift1, u16 reservado
   64 tabla rejilla 0 (filas×cols×8), luego tabla rejilla 1
 
-Bloque de una celda: secuencia de elementos ordenados por clase:
+Bloque de una celda: secuencia de elementos ordenados por clase (VMAP v2: bit 0x80 de la clase de una
+  LÍNEA = tiene nombre, y tras ese byte va un varint con su índice en v_nom.bin):
   u8 clase; si clase < 16 es ÁREA: varint n_anillos, y por anillo: varint n, puntos
             si clase >= 16 es LÍNEA: varint n, puntos
   puntos: el primero zigzag-varint (x, y) relativo a la esquina de la celda; los siguientes,
@@ -76,6 +77,24 @@ def Y(lat):
     return (1 - math.log(math.tan(r) + 1 / math.cos(r)) / math.pi) / 2 * MUNDO
 
 
+ABREV = [('Avenida ', 'Av. '), ('Boulevard ', 'Blvd. '), ('Bulevar ', 'Blvd. '), ('Carretera ', 'Ctra. '),
+         ('Autopista ', 'Autop. '), ('Calle ', 'C. '), ('Paseo ', 'P. '), ('Diagonal ', 'Diag. ')]
+
+
+def abreviar(n):
+    """Nombre de calle corto para la pantalla del reloj (máx. 28 bytes UTF-8)."""
+    if not n:
+        return None
+    n = ' '.join(n.split())
+    for a, b in ABREV:
+        if n.startswith(a):
+            n = b + n[len(a):]
+            break
+    while len(n.encode()) > 28:
+        n = n[:-1]
+    return n.rstrip(' .,-') or None
+
+
 def clase_area(t):
     if t.get('natural') == 'water' or t.get('waterway') == 'riverbank' or t.get('landuse') in ('reservoir', 'basin'):
         return A_AGUA
@@ -119,7 +138,8 @@ class Lector(osmium.SimpleHandler):
             return
         if len(ll) < 2 or not self.dentro([p[0] for p in ll], [p[1] for p in ll]):
             return
-        self.elems.append((c, LineString([(X(a), Y(b)) for a, b in ll]), 0))
+        nombre = abreviar(w.tags.get('name')) if w.tags.get('highway') else None
+        self.elems.append((c, LineString([(X(a), Y(b)) for a, b in ll]), 0, nombre))
 
     def area(self, a):
         c = clase_area(a.tags)
@@ -142,7 +162,7 @@ class Lector(osmium.SimpleHandler):
         for p in polis:
             lat = (self.s + self.n) / 2
             m_por_u = 2 * math.pi * 6378137 * math.cos(math.radians(lat)) / MUNDO
-            self.elems.append((c, p, p.area * m_por_u * m_por_u))
+            self.elems.append((c, p, p.area * m_por_u * m_por_u, None))
 
 
 def zz(v):
@@ -185,7 +205,7 @@ def partes(g):
     return []
 
 
-def construir_rejilla(elems, rj, bbox_u, m_por_u):
+def construir_rejilla(elems, rj, bbox_u, m_por_u, ids):
     sh = rj['shift']
     t = 1 << sh
     x0 = (int(bbox_u[0]) >> sh) << sh
@@ -194,7 +214,7 @@ def construir_rejilla(elems, rj, bbox_u, m_por_u):
     filas = (int(bbox_u[3]) - y0) // t + 1
     tol = rj['tol_m'] / m_por_u
     celdas = {}                                   # (c, f) -> lista de (clase, geom)
-    for clase, g, m2 in elems:
+    for clase, g, m2, nombre in elems:
         if rj['clases'] is not None and clase not in rj['clases']:
             continue
         if clase == A_VERDE and m2 < rj['verde_min_m2']:
@@ -215,15 +235,19 @@ def construir_rejilla(elems, rj, bbox_u, m_por_u):
                         continue
                     if clase >= 16 and p.geom_type != 'LineString':
                         continue
-                    celdas.setdefault((c, f), []).append((clase, p))
+                    celdas.setdefault((c, f), []).append((clase, p, nombre))
     bloques = {}
     stats = {}
     for (c, f), lst in celdas.items():
         ox, oy = x0 + c * t, y0 + f * t
         out = bytearray()
-        for clase, p in sorted(lst, key=lambda e: e[0]):
+        for clase, p, nombre in sorted(lst, key=lambda e: e[0]):
             ini = len(out)
-            out.append(clase)
+            if clase >= 16 and nombre:
+                out.append(clase | 0x80)                  # con nombre: sigue varint id en v_nom.bin
+                varint(ids.setdefault(nombre, len(ids)), out)
+            else:
+                out.append(clase)
             if clase < 16:
                 anillos = [p.exterior] + list(p.interiors)
                 anillos = [r for r in anillos if len(r.coords) >= 4]
@@ -255,7 +279,8 @@ def main():
     lat_c, lon_c = (s + n) / 2, (o + e) / 2
     m_por_u = 2 * math.pi * 6378137 * math.cos(math.radians(lat_c)) / MUNDO
     bbox_u = (X(o), Y(n), X(e), Y(s))
-    rejillas = [construir_rejilla(lector.elems, rj, bbox_u, m_por_u) for rj in REJILLAS]
+    ids = {}
+    rejillas = [construir_rejilla(lector.elems, rj, bbox_u, m_por_u, ids) for rj in REJILLAS]
 
     # proyección para el reloj: X exacta (lineal); Y cuadrática ajustada en el rango de latitudes
     lat0_e7, lon0_e7 = round(lat_c * 1e7), round(lon_c * 1e7)
@@ -297,7 +322,7 @@ def main():
     # tamaños múltiplos de 4: el reloj rechaza los demás (error 21). Con el CRC (4 B) siguen alineados.
     for b in archivos:
         b += bytes(-len(b) % 4)
-    cab =b'VMAP' + struct.pack('<HHiiIIfff', 1, len(archivos), lat0_e7, lon0_e7, X0c, Y0c, kx, ky1, ky2)
+    cab =b'VMAP' + struct.pack('<HHiiIIfff', 2, len(archivos), lat0_e7, lon0_e7, X0c, Y0c, kx, ky1, ky2)
     for r in rejillas:
         cab += struct.pack('<IIHH', r['x0'], r['y0'], r['cols'], r['filas'])
     cab += struct.pack('<BBH', rejillas[0]['shift'], rejillas[1]['shift'], 0)
@@ -308,7 +333,20 @@ def main():
         with open(os.path.join(a.salida, 'v_%03d.bin' % i), 'wb') as fh:
             fh.write(b)
 
-    man = dict(formato='VMAP1', bbox=a.bbox, archivos=len(archivos),
+    # nombres: u32 n, u32 desp[n+1] (desde el inicio del archivo), textos UTF-8 sin terminador
+    nombres = sorted(ids, key=ids.get)
+    textos = [n.encode() for n in nombres]
+    base = 4 + 4 * (len(textos) + 1)
+    desp, d = [], base
+    for t_ in textos:
+        desp.append(d)
+        d += len(t_)
+    desp.append(d)
+    nom = struct.pack('<I', len(textos)) + struct.pack('<%dI' % len(desp), *desp) + b''.join(textos)
+    nom += bytes(-len(nom) % 4)
+    with open(os.path.join(a.salida, 'v_nom.bin'), 'wb') as fh:
+        fh.write(nom)
+    man = dict(formato='VMAP2', nombres=len(textos), bytes_nombres=len(nom), bbox=a.bbox, archivos=len(archivos),
                bytes_datos=sum(len(b) for b in archivos), bytes_indice=64 + sum(len(t) for t in tablas),
                rejillas=[])
     for rj, r in zip(REJILLAS, rejillas):

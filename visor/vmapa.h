@@ -3,7 +3,8 @@
  *
  * Portable: lo usan la esfera (p11) y el visor de la Mac (host_vista.c), así la vista previa sale
  * del MISMO código que corre en el reloj. Quien lo incluye define antes:
- *     static int  vm_leer(int archivo, uint32_t desp, void *dst, uint32_t n);  archivo -1 = v_idx.bin
+ *     static int  vm_leer(int archivo, uint32_t desp, void *dst, uint32_t n);  archivo -1 = v_idx.bin,
+ *                                                                              -2 = v_nom.bin (nombres)
  *     static void *vm_alloc(uint32_t n);    static void vm_free(void *p);
  *
  * Imagen de salida: LVGL 7 LV_IMG_CF_INDEXED_4BIT de 466×466 = 16 colores BGRA (64 B) + 233 B por
@@ -12,6 +13,7 @@
  */
 #ifndef VMAPA_H
 #define VMAPA_H
+#include <stdint.h>
 
 #define VM_W        466
 #define VM_H        466
@@ -37,6 +39,9 @@
 #define L_AUTO 23
 
 typedef struct { uint32_t x0, y0; uint16_t cols, filas; } vm_rejilla_t;
+/* Candidato a rótulo: calle con nombre visible y su tramo más largo en pantalla */
+#define VM_MAX_CAND 40
+typedef struct { int32_t nombre; int16_t x, y; uint16_t largo; uint8_t rango; } vm_cand_t;
 typedef struct { uint8_t *datos; uint32_t n; uint16_t c, f; uint8_t rej, visible; } vm_celda_t;
 
 typedef struct {
@@ -51,6 +56,8 @@ typedef struct {
     uint8_t *img;                 /* VM_IMG_BYTES */
     int32_t *pts;                 /* VM_MAX_PTS × (x, y) en subpíxeles */
     uint16_t ini[VM_MAX_ANILLOS + 1];
+    vm_cand_t cand[VM_MAX_CAND];
+    int ncand;
     /* estadísticas del último dibujo */
     uint32_t elementos, puntos, bytes_leidos, recortes, celdas;
 } vm_t;
@@ -84,7 +91,8 @@ static int vm_abrir(vm_t *vm)
 {
     uint8_t c[64];
     vm->ok = 0;
-    if (vm_leer(-1, 0, c, 64) != 64 || c[0] != 'V' || c[1] != 'M' || c[2] != 'A' || c[3] != 'P' || vm_u16(c + 4) != 1)
+    if (vm_leer(-1, 0, c, 64) != 64 || c[0] != 'V' || c[1] != 'M' || c[2] != 'A' || c[3] != 'P' ||
+        vm_u16(c + 4) < 1 || vm_u16(c + 4) > 2)
         return 0;
     vm->n_archivos = vm_u16(c + 6);
     vm->lat0_e7 = (int32_t)vm_u32(c + 8);
@@ -293,37 +301,85 @@ static const uint32_t VM_COLORES[16] = {
     0x7FB3D0, /* 12 río */        0x333333, /* 13 texto */     0xFFFFFF, /* 14 */  0x000000, /* 15 */
 };
 /* Etapas de dibujo en orden; ancho por zoom z15, z16, z17, z18 (px; en áreas, 1 = dibujar) */
-typedef struct { uint8_t clase, color, ancho[4]; } vm_etapa_t;
+/* rango > 0: en esta etapa se buscan candidatos a rótulo (importancia de la vía, 1..5) */
+typedef struct { uint8_t clase, color, ancho[4], rango; } vm_etapa_t;
 static const vm_etapa_t VM_ETAPAS[] = {
-    { A_AGUA,  1,  { 1, 1, 1, 1 } },
-    { A_VERDE, 2,  { 1, 1, 1, 1 } },
-    { A_EDIF,  3,  { 0, 0, 1, 1 } },
-    { L_RIO,  12,  { 1, 2, 3, 4 } },
-    { L_TREN,  4,  { 1, 1, 2, 2 } },
-    { L_SENDA, 5,  { 0, 0, 1, 2 } },
-    { L_SERV,  7,  { 0, 0, 4, 6 } },        /* bordes */
-    { L_CALLE, 7,  { 1, 4, 7, 11 } },
-    { L_TERC,  7,  { 2, 5, 9, 13 } },
-    { L_PRIM,  9,  { 3, 6, 10, 15 } },
-    { L_AUTO, 11,  { 4, 8, 12, 17 } },
-    { L_SERV,  6,  { 0, 0, 2, 4 } },        /* rellenos */
-    { L_CALLE, 6,  { 0, 2, 5, 9 } },
-    { L_TERC,  6,  { 0, 3, 7, 11 } },
-    { L_PRIM,  8,  { 2, 4, 8, 13 } },
-    { L_AUTO, 10,  { 3, 6, 10, 15 } },
+    { A_AGUA,  1,  { 1, 1, 1, 1 }, 0 },
+    { A_VERDE, 2,  { 1, 1, 1, 1 }, 0 },
+    { A_EDIF,  3,  { 0, 0, 1, 1 }, 0 },
+    { L_RIO,  12,  { 1, 2, 3, 4 }, 0 },
+    { L_TREN,  4,  { 1, 1, 2, 2 }, 0 },
+    { L_SENDA, 5,  { 0, 0, 1, 2 }, 1 },
+    { L_SERV,  7,  { 0, 0, 4, 6 }, 1 },     /* bordes */
+    { L_CALLE, 7,  { 1, 4, 7, 11 }, 2 },
+    { L_TERC,  7,  { 2, 5, 9, 13 }, 3 },
+    { L_PRIM,  9,  { 3, 6, 10, 15 }, 4 },
+    { L_AUTO, 11,  { 4, 8, 12, 17 }, 5 },
+    { L_SERV,  6,  { 0, 0, 2, 4 }, 0 },     /* rellenos */
+    { L_CALLE, 6,  { 0, 2, 5, 9 }, 0 },
+    { L_TERC,  6,  { 0, 3, 7, 11 }, 0 },
+    { L_PRIM,  8,  { 2, 4, 8, 13 }, 0 },
+    { L_AUTO, 10,  { 3, 6, 10, 15 }, 0 },
 };
+/* rango mínimo de las calles rotuladas por zoom z15..z18 */
+static const uint8_t VM_RANGO_MIN[4] = { 3, 2, 1, 1 };
+#define VM_BORDE_ROT 24         /* el tramo rotulado debe quedar a esta distancia del borde */
+
+static void vm_candidato(vm_t *vm, int32_t nombre, int rango, int32_t ax, int32_t ay, int32_t bx, int32_t by, int32_t l2)
+{
+    uint32_t largo = (uint32_t)(__builtin_sqrtf((float)l2) / 16.0f);   /* px */
+    int16_t x = (int16_t)(((ax + bx) / 2) >> 4), y = (int16_t)(((ay + by) / 2) >> 4);
+    uint32_t pt = (uint32_t)rango << 16 | largo;
+    int peor = -1;
+    uint32_t pmin = 0xFFFFFFFFu;
+    for (int i = 0; i < vm->ncand; i++) {
+        vm_cand_t *c = &vm->cand[i];
+        if (c->nombre == nombre) {                 /* misma calle: quedarse con el tramo más largo */
+            if (largo > c->largo) { c->largo = (uint16_t)largo; c->x = x; c->y = y; }
+            return;
+        }
+        uint32_t pc = (uint32_t)c->rango << 16 | c->largo;
+        if (pc < pmin) { pmin = pc; peor = i; }
+    }
+    vm_cand_t *c;
+    if (vm->ncand < VM_MAX_CAND) c = &vm->cand[vm->ncand++];
+    else if (pt > pmin) c = &vm->cand[peor];
+    else return;
+    c->nombre = nombre; c->x = x; c->y = y; c->largo = (uint16_t)largo; c->rango = (uint8_t)rango;
+}
+
+/* Lee el nombre i de v_nom.bin en buf (terminado en 0). Devuelve el largo o -1. */
+static int vm_nombre(int32_t i, char *buf, int n)
+{
+    uint8_t d[8];
+    if (i < 0 || vm_leer(-2, 4u + 4u * (uint32_t)i, d, 8) != 8) return -1;
+    uint32_t a = vm_u32(d), b = vm_u32(d + 4);
+    if (b < a || b - a >= (uint32_t)n) return -1;
+    int r = vm_leer(-2, a, buf, b - a);
+    if (r != (int)(b - a)) return -1;
+    buf[r] = 0;
+    return r;
+}
 #define VM_N_ETAPAS ((int)(sizeof(VM_ETAPAS) / sizeof(VM_ETAPAS[0])))
 
 /* Recorre una celda dibujando solo los elementos de la clase de la etapa. */
-static void vm_celda_etapa(vm_t *vm, const vm_celda_t *k, int32_t ox, int32_t oy, int sh, const vm_etapa_t *et, int ancho)
+static void vm_celda_etapa(vm_t *vm, const vm_celda_t *k, int32_t ox, int32_t oy, int sh, const vm_etapa_t *et, int ancho,
+                           int rmin)
 {
     const uint8_t *p = k->datos, *fin = k->datos + k->n;
     while (p < fin) {
         uint8_t clase = *p++;
+        int32_t nombre = -1;
+        if (clase & 0x80) {
+            clase &= 0x7F;
+            nombre = (int32_t)vm_varint(&p, fin);
+        }
         int es_area = clase < 16;
         int nan = es_area ? (int)vm_varint(&p, fin) : 1;
         int dibujar = (clase == et->clase);
         int total = 0, nanill = 0;
+        int rotular = dibujar && nombre >= 0 && et->rango && et->rango >= rmin;
+        int32_t mejor = 0, ma = 0, mb = 0, mc = 0, md = 0;
         for (int a = 0; a < nan; a++) {
             uint32_t n = vm_varint(&p, fin);
             int32_t x = 0, y = 0;
@@ -345,8 +401,17 @@ static void vm_celda_etapa(vm_t *vm, const vm_celda_t *k, int32_t ox, int32_t oy
                         total++;
                     } else
                         vm->recortes++;
-                } else if (i > 0)
+                } else if (i > 0) {
                     vm_segmento(vm, px_, py_, sx, sy, ancho, et->color);
+                    if (rotular) {
+                        const int32_t lo = VM_BORDE_ROT * 16, hx = (VM_W - VM_BORDE_ROT) * 16, hy = (VM_H - VM_BORDE_ROT) * 16;
+                        if (px_ > lo && px_ < hx && sx > lo && sx < hx && py_ > lo && py_ < hy && sy > lo && sy < hy) {
+                            int32_t dx = (sx - px_) >> 2, dy = (sy - py_) >> 2;   /* /4 para no desbordar */
+                            int32_t l2 = dx * dx + dy * dy;
+                            if (l2 > mejor) { mejor = l2; ma = px_; mb = py_; mc = sx; md = sy; }
+                        }
+                    }
+                }
                 px_ = sx;
                 py_ = sy;
                 vm->puntos++;
@@ -354,6 +419,8 @@ static void vm_celda_etapa(vm_t *vm, const vm_celda_t *k, int32_t ox, int32_t oy
             if (dibujar && es_area && nanill < VM_MAX_ANILLOS)
                 nanill++;
         }
+        if (rotular && mejor > 0)
+            vm_candidato(vm, nombre, et->rango, ma, mb, mc, md, mejor * 16);
         if (dibujar) {
             vm->elementos++;
             if (es_area && nanill) {
@@ -362,6 +429,56 @@ static void vm_celda_etapa(vm_t *vm, const vm_celda_t *k, int32_t ox, int32_t oy
             }
         }
     }
+}
+
+/* ---- rótulos ---- */
+typedef struct { int16_t x0, y0, x1, y1; } vm_caja_t;
+/* medir(ctx, hueco, nombre, &ancho, &alto): prepara el texto del rótulo número 'hueco' y da su tamaño
+   en px; devuelve 0 si no hay texto. */
+typedef int (*vm_medir_t)(void *ctx, int hueco, int32_t nombre, int *w, int *h);
+
+static int vm_solapa(const vm_caja_t *a, const vm_caja_t *b, int m)
+{
+    return a->x0 < b->x1 + m && b->x0 < a->x1 + m && a->y0 < b->y1 + m && b->y0 < a->y1 + m;
+}
+static int vm_en_circulo(int x, int y)
+{
+    int dx = x - VM_W / 2, dy = y - VM_H / 2;
+    return dx * dx + dy * dy < (VM_W / 2 - 10) * (VM_W / 2 - 10);
+}
+
+/* Elige hasta 'max' rótulos sin solaparse entre sí ni con las cajas reservadas; deja sus cajas en out[]
+   (out[i] corresponde al hueco i de medir). Devuelve cuántos. */
+static int vm_rotular(vm_t *vm, int max, vm_medir_t medir, void *ctx, const vm_caja_t *res, int nres, vm_caja_t *out)
+{
+    uint8_t orden[VM_MAX_CAND];
+    int n = vm->ncand, puestos = 0;
+    for (int i = 0; i < n; i++) {                   /* orden: rango, luego largo (desc.) */
+        int k = i;
+        uint32_t pi = (uint32_t)vm->cand[i].rango << 16 | vm->cand[i].largo;
+        while (k > 0) {
+            const vm_cand_t *c = &vm->cand[orden[k - 1]];
+            if (((uint32_t)c->rango << 16 | c->largo) >= pi) break;
+            orden[k] = orden[k - 1];
+            k--;
+        }
+        orden[k] = (uint8_t)i;
+    }
+    for (int j = 0; j < n && puestos < max; j++) {
+        const vm_cand_t *c = &vm->cand[orden[j]];
+        if (c->largo < 12) continue;               /* tramo demasiado corto */
+        int w, h;
+        if (!medir(ctx, puestos, c->nombre, &w, &h)) continue;
+        vm_caja_t b = { (int16_t)(c->x - w / 2), (int16_t)(c->y - h / 2), (int16_t)(c->x - w / 2 + w), (int16_t)(c->y - h / 2 + h) };
+        if (!vm_en_circulo(b.x0, b.y0) || !vm_en_circulo(b.x1, b.y0) || !vm_en_circulo(b.x0, b.y1) || !vm_en_circulo(b.x1, b.y1))
+            continue;
+        int libre = 1;
+        for (int i = 0; i < nres && libre; i++) if (vm_solapa(&b, &res[i], 4)) libre = 0;
+        for (int i = 0; i < puestos && libre; i++) if (vm_solapa(&b, &out[i], 8)) libre = 0;
+        if (!libre) continue;
+        out[puestos++] = b;
+    }
+    return puestos;
 }
 
 /* Dibuja la vista centrada en (cx, cy) (unidades z20) con zoom z (15..18). */
@@ -376,6 +493,7 @@ static void vm_dibujar(vm_t *vm, uint32_t cx, uint32_t cy, int z)
     }
     for (int i = VM_PALETA; i < VM_IMG_BYTES; i++) img[i] = 0;
     vm->elementos = vm->puntos = vm->bytes_leidos = vm->recortes = vm->celdas = 0;
+    vm->ncand = 0;
     if (!vm->ok) return;
     if (z < 15) z = 15;
     if (z > 18) z = 18;
@@ -408,7 +526,7 @@ static void vm_dibujar(vm_t *vm, uint32_t cx, uint32_t cy, int z)
             const vm_celda_t *k = vis[i];
             int32_t ox = (int32_t)(g->x0 + ((uint32_t)k->c << cs) - cx);
             int32_t oy = (int32_t)(g->y0 + ((uint32_t)k->f << cs) - cy);
-            vm_celda_etapa(vm, k, ox, oy, sh, et, ancho);
+            vm_celda_etapa(vm, k, ox, oy, sh, et, ancho, VM_RANGO_MIN[iz]);
         }
     }
 }

@@ -312,6 +312,23 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
 - ~~p9: z17 + z18 y cono de visión~~ hecho ✅
 - ~~p10: diagnóstico de almacenamiento~~ hecho ✅ (`/dyn` = 14,6 MiB, con 14,0 libres)
 - ~~p11: mapa vectorial de toda la GAM dibujado en el reloj~~ hecho ✅ (193 ms por vista en z17, 123 KB de RAM libre)
+- p12: p11 + nombres de calles. Compilada, pendiente de instalar.
+
+### p12 (compilada, 8 de diciembre de 2026): nombres de calles
+- **Datos VMAP v2:**
+  - En una LÍNEA, el bit 0x80 de la clase indica que tiene nombre; detrás va un varint con su índice en `ezip/v_nom.bin`.
+  - Formato de `v_nom.bin`: u32 n, u32 desp[n+1] y los textos en UTF-8.
+  - 6 160 nombres abreviados ("Avenida"→"Av.", "Calle"→"C.", etc., máx. 28 B), 104 KB. Los datos crecen a 4,67 MB.
+- **Colocación (`vmapa.h`, la misma en la Mac y en el reloj):**
+  - Al dibujar el borde de cada vía con nombre, se guarda su tramo más largo que queda a 24 px o más del borde. Se juntan hasta 40 candidatos, uno por nombre.
+  - `vm_rotular` los ordena por importancia de la vía (autopista > primaria > terciaria > calle > servicio/senda) y por largo. Coloca hasta 8 cajas horizontales dentro del círculo de la pantalla, sin solaparse entre sí ni con el texto de arriba, la flecha o los créditos.
+  - Rango mínimo por zoom: z15 terciarias, z16 calles, z17/z18 todo.
+- **En el reloj:**
+  - 8 `lv_label` con `lv_theme_get_font_small()`, texto #333, fondo blanco con opacidad 190 y radio 8. Llevan un espacio a cada lado porque `pad_*` no está exportado.
+  - El tamaño de cada rótulo se mide con `lv_obj_get_width/height`. Un rótulo solo vuelve a leer su nombre de la flash si cambia.
+  - El texto de diagnóstico muestra "dibujo+rótulos ms".
+- **Vista previa:** `visor/build/rotulos.py` sobre `host_vista`. Allí la fuente es aproximada, con 11 px por letra.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p12.zip`, 4 157 788 B, MD5 b8c20b3294747914a19baf110c14f616. Son 42 archivos y 5,3 MB en el reloj.
 
 ### p11 (compilada, 8 de diciembre de 2026): mapa VECTORIAL de la GAM
 - **Datos:** `herramientas/generar_vectorial.py` (pyosmium + shapely) genera `mapas/gam_vectorial`, con bbox -84,26 9,83 -83,85 10,10 y formato VMAP v1 (descrito en el encabezado del script).

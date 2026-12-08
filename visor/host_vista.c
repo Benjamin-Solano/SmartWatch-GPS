@@ -13,7 +13,9 @@ static const char *DIR_MAPA;
 static int vm_leer(int archivo, uint32_t desp, void *dst, uint32_t n)
 {
     char ruta[512];
-    if (archivo < 0)
+    if (archivo == -2)
+        snprintf(ruta, sizeof ruta, "%s/v_nom.bin", DIR_MAPA);
+    else if (archivo < 0)
         snprintf(ruta, sizeof ruta, "%s/v_idx.bin", DIR_MAPA);
     else
         snprintf(ruta, sizeof ruta, "%s/v_%03d.bin", DIR_MAPA, archivo);
@@ -28,6 +30,20 @@ static void *vm_alloc(uint32_t n) { return malloc(n); }
 static void vm_free(void *p) { free(p); }
 
 #include "vmapa.h"
+
+/* Ancho aproximado de la fuente pequeña del reloj (se ajusta con la foto) */
+static int ANCHO_LETRA = 11, ALTO_LETRA = 26;
+static char TEXTOS[16][64];
+static int medir(void *ctx, int hueco, int32_t nombre, int *w, int *h)
+{
+    (void)ctx;
+    if (hueco >= 16 || vm_nombre(nombre, TEXTOS[hueco], 64) <= 0) return 0;
+    int n = 0;
+    for (const char *p = TEXTOS[hueco]; *p; p++) if ((*p & 0xC0) != 0x80) n++;   /* letras UTF-8 */
+    *w = n * ANCHO_LETRA + 8;
+    *h = ALTO_LETRA;
+    return 1;
+}
 
 int main(int argc, char **argv)
 {
@@ -55,6 +71,12 @@ int main(int argc, char **argv)
     double ms2 = (clock() - t1) * 1000.0 / CLOCKS_PER_SEC;
     printf("z%d X=%u Y=%u celdas=%u elementos=%u puntos=%u leidos=%u recortes=%u  %.1f ms (cache %.1f ms)\n", z, X, Y,
            vm.celdas, vm.elementos, vm.puntos, vm.bytes_leidos, vm.recortes, ms, ms2);
+    vm_caja_t res[2] = { { 120, 20, 346, 150 }, { 203, 203, 263, 263 } };   /* texto de arriba, flecha */
+    vm_caja_t cajas[16];
+    int nr = vm_rotular(&vm, 8, medir, NULL, res, 2, cajas);
+    printf("candidatos=%d rotulos=%d\n", vm.ncand, nr);
+    for (int i = 0; i < nr; i++)
+        printf("ROT %d %d %d %d %s\n", cajas[i].x0, cajas[i].y0, cajas[i].x1, cajas[i].y1, TEXTOS[i]);
     FILE *o = fopen(argv[5], "wb");
     fprintf(o, "P6\n%d %d\n255\n", VM_W, VM_H);
     for (int y = 0; y < VM_H; y++)

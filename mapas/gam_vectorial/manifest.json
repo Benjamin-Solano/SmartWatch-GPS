@@ -1,5 +1,7 @@
 {
- "formato": "VMAP1",
+ "formato": "VMAP2",
+ "nombres": 6160,
+ "bytes_nombres": 103752,
  "bbox": [
   -84.26,
   9.83,
@@ -7,7 +9,7 @@
   10.1
  ],
  "archivos": 23,
- "bytes_datos": 4496772,
+ "bytes_datos": 4667592,
  "bytes_indice": 129976,
  "rejillas": [
   {
@@ -16,8 +18,8 @@
    "cols": 151,
    "filas": 101,
    "celdas_con_datos": 14680,
-   "celda_max": 10551,
-   "celda_p95": 830,
+   "celda_max": 10608,
+   "celda_p95": 854,
    "por_clase": {
     "agua": {
      "elementos": 417,
@@ -25,11 +27,11 @@
     },
     "autopista": {
      "elementos": 2329,
-     "bytes": 31284
+     "bytes": 34591
     },
     "calle": {
      "elementos": 47247,
-     "bytes": 669414
+     "bytes": 745917
     },
     "edificio": {
      "elementos": 67580,
@@ -37,7 +39,7 @@
     },
     "primaria": {
      "elementos": 5718,
-     "bytes": 87192
+     "bytes": 97330
     },
     "rio": {
      "elementos": 10774,
@@ -45,15 +47,15 @@
     },
     "senda": {
      "elementos": 11900,
-     "bytes": 183002
+     "bytes": 188909
     },
     "servicio": {
      "elementos": 32062,
-     "bytes": 409034
+     "bytes": 418018
     },
     "terciaria": {
      "elementos": 2646,
-     "bytes": 38142
+     "bytes": 42818
     },
     "tren": {
      "elementos": 514,
@@ -71,8 +73,8 @@
    "cols": 38,
    "filas": 26,
    "celdas_con_datos": 987,
-   "celda_max": 4300,
-   "celda_p95": 2554,
+   "celda_max": 4715,
+   "celda_p95": 2795,
    "por_clase": {
     "agua": {
      "elementos": 224,
@@ -80,15 +82,15 @@
     },
     "autopista": {
      "elementos": 1521,
-     "bytes": 19503
+     "bytes": 21601
     },
     "calle": {
      "elementos": 31812,
-     "bytes": 436703
+     "bytes": 486884
     },
     "primaria": {
      "elementos": 3596,
-     "bytes": 52502
+     "bytes": 58654
     },
     "rio": {
      "elementos": 5122,
@@ -96,7 +98,7 @@
     },
     "terciaria": {
      "elementos": 1667,
-     "bytes": 23003
+     "bytes": 25880
     },
     "tren": {
      "elementos": 275,
