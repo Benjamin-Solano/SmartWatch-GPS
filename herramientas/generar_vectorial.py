@@ -25,6 +25,10 @@ Cabecera v_idx.bin:
   60 u8 shift0, u8 shift1, u16 reservado
   64 tabla rejilla 0 (filas×cols×8), luego tabla rejilla 1
 
+Puntos de interés (VMAP v3): clase 32 + tipo (0 hospital, 1 centro comercial, 2 museo, 3 escuela,
+  4 clínica, 5 parada de bus, 6 restaurante/café, 7 tienda), bit 0x80 = con nombre (varint id), y un
+  solo punto: zigzag-varint (x, y) relativo a la esquina de la celda.
+
 Bloque de una celda: secuencia de elementos ordenados por clase (VMAP v2: bit 0x80 de la clase de una
   LÍNEA = tiene nombre, y tras ese byte va un varint con su índice en v_nom.bin):
   u8 clase; si clase < 16 es ÁREA: varint n_anillos, y por anillo: varint n, puntos
@@ -37,7 +41,7 @@ Uso: .venv/bin/python herramientas/generar_vectorial.py datos/osm_pbf/costa-rica
 """
 import argparse, json, math, os, struct, sys
 import osmium
-from shapely.geometry import LineString, Polygon, MultiPolygon, box
+from shapely.geometry import LineString, Polygon, MultiPolygon, Point, box
 from shapely import clip_by_rect
 
 MUNDO = 1 << 28
@@ -45,6 +49,40 @@ MUNDO = 1 << 28
 # ---- clases (orden = orden de dibujo) ----
 A_AGUA, A_VERDE, A_EDIF = 0, 1, 2
 L_RIO, L_TREN, L_SENDA, L_SERV, L_CALLE, L_TERC, L_PRIM, L_AUTO = 16, 17, 18, 19, 20, 21, 22, 23
+# Puntos de interés (clase = P_BASE + tipo; el tipo también es la prioridad: menor = más importante)
+P_BASE = 32
+TIPOS_POI = ['hospital', 'centro_comercial', 'museo', 'escuela', 'clinica', 'parada', 'restaurante', 'tienda']
+TIPO_GENERAL_MAX = 4          # en la rejilla general (z15/z16) solo hasta clínicas
+
+
+def tipo_poi(t):
+    a, s = t.get('amenity'), t.get('shop')
+    if a == 'hospital':
+        return 0
+    if s == 'mall':
+        return 1
+    if t.get('tourism') == 'museum':
+        return 2
+    if a in ('school', 'kindergarten', 'college', 'university'):
+        return 3
+    if a in ('clinic', 'doctors'):
+        return 4
+    if t.get('highway') == 'bus_stop' or (t.get('public_transport') == 'platform' and t.get('bus') == 'yes'):
+        return 5
+    if a in ('restaurant', 'fast_food', 'cafe', 'food_court'):
+        return 6
+    if s and s not in ('vacant', 'no', 'yes'):
+        return 7
+    return None
+
+
+def corto(n):
+    if not n:
+        return None
+    n = ' '.join(n.split())
+    return recortar(n)
+
+
 NOMBRES = {A_AGUA: 'agua', A_VERDE: 'verde', A_EDIF: 'edificio', L_RIO: 'rio', L_TREN: 'tren',
            L_SENDA: 'senda', L_SERV: 'servicio', L_CALLE: 'calle', L_TERC: 'terciaria',
            L_PRIM: 'primaria', L_AUTO: 'autopista'}
@@ -64,7 +102,8 @@ VERDE_NATURAL = {'wood', 'scrub', 'grassland'}
 REJILLAS = [
     dict(nombre='detalle', shift=11, tol_m=1.0, clases=None, verde_min_m2=0),
     dict(nombre='general', shift=13, tol_m=4.0,
-         clases={A_AGUA, A_VERDE, L_RIO, L_TREN, L_CALLE, L_TERC, L_PRIM, L_AUTO}, verde_min_m2=5000),
+         clases={A_AGUA, A_VERDE, L_RIO, L_TREN, L_CALLE, L_TERC, L_PRIM, L_AUTO} | {32 + t for t in range(5)},
+         verde_min_m2=5000),
 ]
 
 
@@ -81,6 +120,16 @@ ABREV = [('Avenida ', 'Av. '), ('Boulevard ', 'Blvd. '), ('Bulevar ', 'Blvd. '),
          ('Autopista ', 'Autop. '), ('Calle ', 'C. '), ('Paseo ', 'P. '), ('Diagonal ', 'Diag. ')]
 
 
+def recortar(n, maximo=28):
+    """Corta a 'maximo' bytes UTF-8, en el último espacio si lo hay (sin dejar palabras partidas)."""
+    if len(n.encode()) > maximo:
+        while len(n.encode()) > maximo:
+            n = n[:-1]
+        if ' ' in n[6:]:
+            n = n[:n.rindex(' ')]
+    return n.rstrip(' .,-') or None
+
+
 def abreviar(n):
     """Nombre de calle corto para la pantalla del reloj (máx. 28 bytes UTF-8)."""
     if not n:
@@ -90,9 +139,7 @@ def abreviar(n):
         if n.startswith(a):
             n = b + n[len(a):]
             break
-    while len(n.encode()) > 28:
-        n = n[:-1]
-    return n.rstrip(' .,-') or None
+    return recortar(n)
 
 
 def clase_area(t):
@@ -124,6 +171,23 @@ class Lector(osmium.SimpleHandler):
         self.o, self.s, self.e, self.n = bbox
         self.elems = []          # (clase, geometría shapely en unidades z20, m2 aprox)
         self.nombres = 0
+        self.vistos_poi = set()
+
+    def poi(self, tipo, lon, lat, nombre):
+        if not (self.o <= lon <= self.e and self.s <= lat <= self.n):
+            return
+        clave = (tipo, round(lon, 5), round(lat, 5))      # parada en nodo y plataforma iguales: una vez
+        if clave in self.vistos_poi:
+            return
+        self.vistos_poi.add(clave)
+        self.elems.append((P_BASE + tipo, Point(X(lon), Y(lat)), 0, corto(nombre)))
+
+    def node(self, n):
+        if not n.tags:
+            return
+        t = tipo_poi(n.tags)
+        if t is not None:
+            self.poi(t, n.location.lon, n.location.lat, n.tags.get('name'))
 
     def dentro(self, lons, lats):
         return not (max(lons) < self.o or min(lons) > self.e or max(lats) < self.s or min(lats) > self.n)
@@ -142,6 +206,17 @@ class Lector(osmium.SimpleHandler):
         self.elems.append((c, LineString([(X(a), Y(b)) for a, b in ll]), 0, nombre))
 
     def area(self, a):
+        tp = tipo_poi(a.tags)
+        if tp is not None:                          # POI dibujado como área: su centro
+            try:
+                for ext in a.outer_rings():
+                    anillo = [(n.lon, n.lat) for n in ext]
+                    if len(anillo) >= 4:
+                        c_ = Polygon(anillo).representative_point()
+                        self.poi(tp, c_.x, c_.y, a.tags.get('name'))
+                    break
+            except (osmium.InvalidLocationError, ValueError):
+                pass
         c = clase_area(a.tags)
         if c is None:
             return
@@ -219,6 +294,11 @@ def construir_rejilla(elems, rj, bbox_u, m_por_u, ids):
             continue
         if clase == A_VERDE and m2 < rj['verde_min_m2']:
             continue
+        if clase >= P_BASE:                        # punto: sin simplificar ni recortar
+            c, f = (int(g.x) - x0) >> sh, (int(g.y) - y0) >> sh
+            if 0 <= c < cols and 0 <= f < filas:
+                celdas.setdefault((c, f), []).append((clase, g, nombre))
+            continue
         gs = g.simplify(tol, preserve_topology=(clase < 16))
         if gs.is_empty:
             continue
@@ -243,6 +323,18 @@ def construir_rejilla(elems, rj, bbox_u, m_por_u, ids):
         out = bytearray()
         for clase, p, nombre in sorted(lst, key=lambda e: e[0]):
             ini = len(out)
+            if clase >= P_BASE:
+                if nombre:
+                    out.append(clase | 0x80)
+                    varint(ids.setdefault(nombre, len(ids)), out)
+                else:
+                    out.append(clase)
+                varint(zz(int(round(p.x)) - ox), out)
+                varint(zz(int(round(p.y)) - oy), out)
+                s_ = stats.setdefault('poi_' + TIPOS_POI[clase - P_BASE], [0, 0])
+                s_[0] += 1
+                s_[1] += len(out) - ini
+                continue
             if clase >= 16 and nombre:
                 out.append(clase | 0x80)                  # con nombre: sigue varint id en v_nom.bin
                 varint(ids.setdefault(nombre, len(ids)), out)
@@ -322,7 +414,7 @@ def main():
     # tamaños múltiplos de 4: el reloj rechaza los demás (error 21). Con el CRC (4 B) siguen alineados.
     for b in archivos:
         b += bytes(-len(b) % 4)
-    cab =b'VMAP' + struct.pack('<HHiiIIfff', 2, len(archivos), lat0_e7, lon0_e7, X0c, Y0c, kx, ky1, ky2)
+    cab =b'VMAP' + struct.pack('<HHiiIIfff', 3, len(archivos), lat0_e7, lon0_e7, X0c, Y0c, kx, ky1, ky2)
     for r in rejillas:
         cab += struct.pack('<IIHH', r['x0'], r['y0'], r['cols'], r['filas'])
     cab += struct.pack('<BBH', rejillas[0]['shift'], rejillas[1]['shift'], 0)
@@ -346,7 +438,7 @@ def main():
     nom += bytes(-len(nom) % 4)
     with open(os.path.join(a.salida, 'v_nom.bin'), 'wb') as fh:
         fh.write(nom)
-    man = dict(formato='VMAP2', nombres=len(textos), bytes_nombres=len(nom), bbox=a.bbox, archivos=len(archivos),
+    man = dict(formato='VMAP3', nombres=len(textos), bytes_nombres=len(nom), bbox=a.bbox, archivos=len(archivos),
                bytes_datos=sum(len(b) for b in archivos), bytes_indice=64 + sum(len(t) for t in tablas),
                rejillas=[])
     for rj, r in zip(REJILLAS, rejillas):

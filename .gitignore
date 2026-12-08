@@ -8,6 +8,7 @@ __pycache__/
 visor/build/
 visor/flecha.h
 visor/flecha_cono.h
+visor/iconos_poi.h
 
 # --- Material propietario de terceros (Mibro / SiFli): NO redistribuir ---
 # APK de Mibro Fit y su descompilación, firmware y OTA, desensamblado y cadenas del firmware,

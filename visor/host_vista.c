@@ -71,9 +71,17 @@ int main(int argc, char **argv)
     double ms2 = (clock() - t1) * 1000.0 / CLOCKS_PER_SEC;
     printf("z%d X=%u Y=%u celdas=%u elementos=%u puntos=%u leidos=%u recortes=%u  %.1f ms (cache %.1f ms)\n", z, X, Y,
            vm.celdas, vm.elementos, vm.puntos, vm.bytes_leidos, vm.recortes, ms, ms2);
-    vm_caja_t res[2] = { { 120, 20, 346, 150 }, { 203, 203, 263, 263 } };   /* texto de arriba, flecha */
+    static const int MAX_POI[4] = { 5, 8, 12, 16 };
+    vm_caja_t res[2 + 8] = { { 120, 20, 346, 150 }, { 203, 203, 263, 263 } };   /* texto de arriba, flecha */
     vm_caja_t cajas[16];
     int nr = vm_rotular(&vm, 8, medir, NULL, res, 2, cajas);
+    for (int i = 0; i < nr; i++) res[2 + i] = cajas[i];        /* los íconos van donde no hay nombres */
+    vm_caja_t cpoi[16];
+    uint8_t ipoi[16];
+    int np = vm_colocar_poi(&vm, MAX_POI[z - 15], 26, res, 2 + nr, cpoi, ipoi);
+    printf("puntos=%d iconos=%d\n", vm.npoi, np);
+    for (int i = 0; i < np; i++)
+        printf("POI %d %d %d\n", vm.poi[ipoi[i]].tipo, cpoi[i].x0, cpoi[i].y0);
     printf("candidatos=%d rotulos=%d\n", vm.ncand, nr);
     for (int i = 0; i < nr; i++)
         printf("ROT %d %d %d %d %s\n", cajas[i].x0, cajas[i].y0, cajas[i].x1, cajas[i].y1, TEXTOS[i]);

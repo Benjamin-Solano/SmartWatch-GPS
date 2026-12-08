@@ -312,7 +312,42 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
 - ~~p9: z17 + z18 y cono de visión~~ hecho ✅
 - ~~p10: diagnóstico de almacenamiento~~ hecho ✅ (`/dyn` = 14,6 MiB, con 14,0 libres)
 - ~~p11: mapa vectorial de toda la GAM dibujado en el reloj~~ hecho ✅ (193 ms por vista en z17, 123 KB de RAM libre)
-- p12: p11 + nombres de calles. Compilada, pendiente de instalar.
+- ~~p12: p11 + nombres de calles~~ hecho ✅
+- p13: p12 + puntos de interés con íconos. Compilada, pendiente de instalar.
+
+### p13 (compilada, 8 de diciembre de 2026): puntos de interés
+- **Datos VMAP v3:**
+  - Clase 32 + tipo, con nombre opcional (bit 0x80) y un solo punto (zigzag x, y en la celda).
+  - Se toman de nodos y del punto representativo de las áreas; se descartan repetidos (mismo tipo y lugar a 1e-5°).
+  - GAM: 10 339 tiendas, 4 075 restaurantes/cafés, 2 036 paradas, 995 escuelas, 553 clínicas, 444 centros comerciales (`shop=mall`, incluye plazas pequeñas), 52 hospitales y 34 museos. Ocupan unos 125 KB.
+  - La rejilla general (z15/z16) solo lleva los tipos 0–4.
+  - Los nombres de los puntos también van a `v_nom.bin` (18 898 nombres, 372 KB). Ya se cortan en el último espacio para no partir palabras.
+  - Total: 4,82 MB de datos.
+- **Tipos por importancia** (también es el orden de prioridad): 0 hospital (`amenity=hospital`), 1 centro comercial (`shop=mall`), 2 museo, 3 escuela (school, kindergarten, college, university), 4 clínica (clinic, doctors), 5 parada (`highway=bus_stop` o plataforma de bus), 6 restaurante/café/comida rápida, 7 tienda (cualquier `shop`).
+- **Por zoom:**
+  - Tipos visibles: z15 hasta museos; z16 hasta clínicas; z17/z18 todos.
+  - Íconos como máximo: 5/8/12/16.
+- **Colocación:** primero los nombres de calles. Luego los íconos, por tipo y cercanía al centro, sin tapar nombres, flecha ni textos y dentro del círculo (`vm_colocar_poi`, hasta 64 candidatos).
+- **Íconos:**
+  - `herramientas/iconos_poi.py` genera `visor/iconos_poi.h`: 8 imágenes ARGB de 26 px (círculo de color, borde blanco y pictograma).
+  - **Para usar diseños de Figma:** exportar `poi_<tipo>.png` a una carpeta y compilar con `make paquete-p13 ICONOS_DIR=carpeta` (borrar antes `visor/iconos_poi.h` para que se regenere).
+- **Vista previa:** `herramientas/vista_previa.py` (nombres + íconos sobre `host_vista`).
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p13.zip`, 4 417 843 B, MD5 49a1d0ef327a115a72fa0c03142966b0. Son 43 archivos y 5,7 MB en el reloj. El `.so` pesa 117 KB.
+
+### Resultado p12 (8 de diciembre de 2026, 12:01) ✅ nombres de calles en el reloj
+- Se instaló en 2 min 43 s (5,28 MB, entireStart 11:58:47 → EntireEndRsp 12:01:31), sin errores ni ANR. Log: `datos/logs/instalacion_p12.log`.
+- **Fotos:**
+  - z15: "C. 13", "Diag. 26", "Vía 209".
+  - z16: "Av. 24A", "C. 11", "Vía 209", "C. 5A", "C. 15".
+  - Los rótulos coinciden con la vista previa de la Mac y la fuente pequeña del tema tiene buen tamaño.
+- **Tiempos (dibujo + rótulos):**
+  - z15: 122 + 20 ms (9 celdas, 27 KB leídos).
+  - z16: 54 + 116 ms (celdas ya en caché, 6 nombres nuevos).
+  - **Leer un nombre cuesta unos 20 ms** (dos aperturas de `v_nom.bin` por nombre): es lo más lento.
+- **Pendiente de mejorar:**
+  - El mapa se ve pálido en la pantalla y el fondo blanco de los rótulos casi no se distingue.
+  - "dato viejo" persistente: el teléfono sí atiende las peticiones (fused, 12:12:21), pero la esfera no ve cambiar la hora de la ubicación. Revisarlo con el reloj en movimiento.
+  - Falta comprobar las tildes y la "ñ" (en estas vistas no salió ningún nombre con ellas).
 
 ### p12 (compilada, 8 de diciembre de 2026): nombres de calles
 - **Datos VMAP v2:**

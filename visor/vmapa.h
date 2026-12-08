@@ -42,6 +42,11 @@ typedef struct { uint32_t x0, y0; uint16_t cols, filas; } vm_rejilla_t;
 /* Candidato a rótulo: calle con nombre visible y su tramo más largo en pantalla */
 #define VM_MAX_CAND 40
 typedef struct { int32_t nombre; int16_t x, y; uint16_t largo; uint8_t rango; } vm_cand_t;
+/* Punto de interés visible (VMAP v3): tipo 0 hospital, 1 c. comercial, 2 museo, 3 escuela, 4 clínica,
+   5 parada, 6 restaurante, 7 tienda (menor = más importante) */
+#define VM_P_BASE 32
+#define VM_MAX_POI 64
+typedef struct { int32_t nombre; int16_t x, y; uint8_t tipo; } vm_poi_t;
 typedef struct { uint8_t *datos; uint32_t n; uint16_t c, f; uint8_t rej, visible; } vm_celda_t;
 
 typedef struct {
@@ -58,6 +63,8 @@ typedef struct {
     uint16_t ini[VM_MAX_ANILLOS + 1];
     vm_cand_t cand[VM_MAX_CAND];
     int ncand;
+    vm_poi_t poi[VM_MAX_POI];
+    int npoi;
     /* estadísticas del último dibujo */
     uint32_t elementos, puntos, bytes_leidos, recortes, celdas;
 } vm_t;
@@ -92,7 +99,7 @@ static int vm_abrir(vm_t *vm)
     uint8_t c[64];
     vm->ok = 0;
     if (vm_leer(-1, 0, c, 64) != 64 || c[0] != 'V' || c[1] != 'M' || c[2] != 'A' || c[3] != 'P' ||
-        vm_u16(c + 4) < 1 || vm_u16(c + 4) > 2)
+        vm_u16(c + 4) < 1 || vm_u16(c + 4) > 3)
         return 0;
     vm->n_archivos = vm_u16(c + 6);
     vm->lat0_e7 = (int32_t)vm_u32(c + 8);
@@ -320,7 +327,32 @@ static const vm_etapa_t VM_ETAPAS[] = {
     { L_TERC,  6,  { 0, 3, 7, 11 }, 0 },
     { L_PRIM,  8,  { 2, 4, 8, 13 }, 0 },
     { L_AUTO, 10,  { 3, 6, 10, 15 }, 0 },
+    { VM_P_BASE, 0, { 1, 1, 1, 1 }, 0 },    /* no dibuja: recoge los puntos de interés */
 };
+/* tipo máximo de punto de interés por zoom z15..z18 */
+static const uint8_t VM_POI_MAX[4] = { 2, 4, 7, 7 };
+
+static void vm_poi_candidato(vm_t *vm, int tipo, int32_t nombre, int32_t sx, int32_t sy)
+{
+    int x = sx >> 4, y = sy >> 4;
+    if (x < 8 || y < 8 || x >= VM_W - 8 || y >= VM_H - 8) return;
+    int dx = x - VM_W / 2, dy = y - VM_H / 2;
+    uint32_t clave = (uint32_t)tipo << 24 | (uint32_t)(dx * dx + dy * dy);   /* menor = mejor */
+    vm_poi_t *c;
+    if (vm->npoi < VM_MAX_POI) c = &vm->poi[vm->npoi++];
+    else {
+        int peor = 0;
+        uint32_t pmax = 0;
+        for (int i = 0; i < vm->npoi; i++) {
+            int ex = vm->poi[i].x - VM_W / 2, ey = vm->poi[i].y - VM_H / 2;
+            uint32_t k = (uint32_t)vm->poi[i].tipo << 24 | (uint32_t)(ex * ex + ey * ey);
+            if (k > pmax) { pmax = k; peor = i; }
+        }
+        if (clave >= pmax) return;
+        c = &vm->poi[peor];
+    }
+    c->nombre = nombre; c->x = (int16_t)x; c->y = (int16_t)y; c->tipo = (uint8_t)tipo;
+}
 /* rango mínimo de las calles rotuladas por zoom z15..z18 */
 static const uint8_t VM_RANGO_MIN[4] = { 3, 2, 1, 1 };
 #define VM_BORDE_ROT 24         /* el tramo rotulado debe quedar a esta distancia del borde */
@@ -364,8 +396,9 @@ static int vm_nombre(int32_t i, char *buf, int n)
 
 /* Recorre una celda dibujando solo los elementos de la clase de la etapa. */
 static void vm_celda_etapa(vm_t *vm, const vm_celda_t *k, int32_t ox, int32_t oy, int sh, const vm_etapa_t *et, int ancho,
-                           int rmin)
+                           int iz)
 {
+    int rmin = VM_RANGO_MIN[iz];
     const uint8_t *p = k->datos, *fin = k->datos + k->n;
     while (p < fin) {
         uint8_t clase = *p++;
@@ -373,6 +406,13 @@ static void vm_celda_etapa(vm_t *vm, const vm_celda_t *k, int32_t ox, int32_t oy
         if (clase & 0x80) {
             clase &= 0x7F;
             nombre = (int32_t)vm_varint(&p, fin);
+        }
+        if (clase >= VM_P_BASE) {                  /* punto de interés: un solo punto */
+            int32_t x = vm_zz(vm_varint(&p, fin)), y = vm_zz(vm_varint(&p, fin));
+            if (et->clase == VM_P_BASE && clase - VM_P_BASE <= VM_POI_MAX[iz])
+                vm_poi_candidato(vm, clase - VM_P_BASE, nombre, (((ox + x) * 16) >> sh) + VM_W * 8,
+                                 (((oy + y) * 16) >> sh) + VM_H * 8);
+            continue;
         }
         int es_area = clase < 16;
         int nan = es_area ? (int)vm_varint(&p, fin) : 1;
@@ -481,6 +521,36 @@ static int vm_rotular(vm_t *vm, int max, vm_medir_t medir, void *ctx, const vm_c
     return puestos;
 }
 
+/* Elige hasta 'max' puntos de interés (íconos de 'lado' px) por importancia y cercanía al centro, sin
+   solaparse entre sí ni con las cajas reservadas. idx[i] = índice en vm->poi; out[i] = su caja. */
+static int vm_colocar_poi(vm_t *vm, int max, int lado, const vm_caja_t *res, int nres, vm_caja_t *out, uint8_t *idx)
+{
+    uint8_t orden[VM_MAX_POI];
+    uint32_t clave[VM_MAX_POI];
+    int n = vm->npoi, puestos = 0;
+    for (int i = 0; i < n; i++) {
+        int dx = vm->poi[i].x - VM_W / 2, dy = vm->poi[i].y - VM_H / 2;
+        clave[i] = (uint32_t)vm->poi[i].tipo << 24 | (uint32_t)(dx * dx + dy * dy);
+        int k = i;
+        while (k > 0 && clave[orden[k - 1]] > clave[i]) { orden[k] = orden[k - 1]; k--; }
+        orden[k] = (uint8_t)i;
+    }
+    for (int j = 0; j < n && puestos < max; j++) {
+        const vm_poi_t *c = &vm->poi[orden[j]];
+        vm_caja_t b = { (int16_t)(c->x - lado / 2), (int16_t)(c->y - lado / 2), (int16_t)(c->x - lado / 2 + lado),
+                        (int16_t)(c->y - lado / 2 + lado) };
+        if (!vm_en_circulo(b.x0, b.y0) || !vm_en_circulo(b.x1, b.y0) || !vm_en_circulo(b.x0, b.y1) || !vm_en_circulo(b.x1, b.y1))
+            continue;
+        int libre = 1;
+        for (int i = 0; i < nres && libre; i++) if (vm_solapa(&b, &res[i], 2)) libre = 0;
+        for (int i = 0; i < puestos && libre; i++) if (vm_solapa(&b, &out[i], 2)) libre = 0;
+        if (!libre) continue;
+        idx[puestos] = orden[j];
+        out[puestos++] = b;
+    }
+    return puestos;
+}
+
 /* Dibuja la vista centrada en (cx, cy) (unidades z20) con zoom z (15..18). */
 static void vm_dibujar(vm_t *vm, uint32_t cx, uint32_t cy, int z)
 {
@@ -494,6 +564,7 @@ static void vm_dibujar(vm_t *vm, uint32_t cx, uint32_t cy, int z)
     for (int i = VM_PALETA; i < VM_IMG_BYTES; i++) img[i] = 0;
     vm->elementos = vm->puntos = vm->bytes_leidos = vm->recortes = vm->celdas = 0;
     vm->ncand = 0;
+    vm->npoi = 0;
     if (!vm->ok) return;
     if (z < 15) z = 15;
     if (z > 18) z = 18;
@@ -526,7 +597,7 @@ static void vm_dibujar(vm_t *vm, uint32_t cx, uint32_t cy, int z)
             const vm_celda_t *k = vis[i];
             int32_t ox = (int32_t)(g->x0 + ((uint32_t)k->c << cs) - cx);
             int32_t oy = (int32_t)(g->y0 + ((uint32_t)k->f << cs) - cy);
-            vm_celda_etapa(vm, k, ox, oy, sh, et, ancho, VM_RANGO_MIN[iz]);
+            vm_celda_etapa(vm, k, ox, oy, sh, et, ancho, iz);
         }
     }
 }
