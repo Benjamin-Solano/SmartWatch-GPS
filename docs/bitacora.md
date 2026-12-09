@@ -271,7 +271,10 @@ Pruebas en el reloj (p0…p29), en orden de trabajo, con lo pendiente al princip
 - ~~p26: versión estable = p25 con el giro animado (pasos chicos cada 30 ms mientras gira)~~ instalada ✅
 - ~~p27: versión estable = p26 con la posición a 2/3 de la pantalla, flecha atenuada con dato viejo y tema oscuro amarillo~~ instalada ✅
 - ~~p28: p27 con "lo más cercano" (tocar el recuadro de la hora) y tema plano azul~~ instalada; el usuario pidió quitar la función
-- **p29: VERSIÓN ESTABLE** = p27 con el tema oscuro gris (sin lo más cercano) — instalada ✅ (falta probar fuera de casa el arranque en el último punto, desde p24)
+- ~~p29: versión estable = p27 con el tema oscuro gris (sin lo más cercano)~~ instalada ✅
+- ~~p30: versión estable = p29 con el tema blanco amarillo~~ instalada ✅
+- ~~p31: p30 con el tema claro dorado~~ instalada ✅
+- **p32** = p31 con el mapa pintado por nosotros (giro más rápido), giro según el tiempo y tema claro café — compilada, por instalar (falta probar fuera de casa el arranque en el último punto, desde p24)
 
 ### Resultado p14 (8 de diciembre de 2026, 12:57) ✅
 - Se instaló en 2 min 21 s (4,49 MB), sin errores. Log: `pruebas/logs/instalacion_p14.log`.
@@ -312,6 +315,35 @@ Pruebas en el reloj (p0…p29), en orden de trabajo, con lo pendiente al princip
   - si el punto queda en el sitio correcto (orden lon/lat);
   - si vibra;
   - si al salir de la esfera el reloj sigue normal (notificaciones, menú y deportes).
+
+### p32 (compilada, 9 de diciembre de 2026): giro más rápido + tema claro café
+- **Resultado p31:** se instaló en 2 min 24 s (entireStart 15:28:06 → EntireEndRsp 15:30:30, 29 archivos), sin errores ni ANR. Log: `pruebas/logs/instalacion_p31.log`. El usuario pasa a mejorar la frecuencia del giro y pide el tema claro café.
+- **Por qué el giro iba a ~10 cuadros/s:** cada cuadro = ~28 ms de `vm_dibujar` (z18) + ~71 ms de LVGL decodificando la imagen indexada de 4 bits píxel por píxel. La tarea ya corría cada 30 ms; el límite era el trabajo por cuadro.
+- **Opción 1, el mapa lo pinta la esfera** (`esfera/pintar.h`):
+  - En el firmware (v1102): el `design_cb` de `lv_img` está en 0x101359EA (modos 0 = dibujar, 1 = posterior, 2 = ¿tapa?; devuelve 3 = enmascarado), `lv_disp_get_buf(disp)` = `disp+4`, y `lv_disp_buf_t` tiene `buf_act` en +8 y el área (int16 ×4) en +16. La pantalla es RGB565 sin intercambio de bytes (los colores `TEMA_*` en RGB565 se ven bien). Exportadas: `lv_obj_set_design_cb`, `lv_obj_get_design_cb`, `lv_obj_get_coords`, `_lv_refr_get_disp_refreshing`, `lv_disp_get_buf`, `lv_draw_mask_get_cnt`.
+  - El objeto del mapa sigue siendo el mismo `lv_img` (toques y deslizamientos iguales), pero con un `design_cb` propio: copia la imagen al búfer RGB565 con una tabla de 256 pares de píxeles (2 píxeles por lectura y por escritura) y responde que tapa su área, así LVGL ya no pinta el fondo de la pantalla debajo.
+  - **Respaldo:** si no hay búfer, la pantalla está girada por software o hay máscaras de dibujo activas, llama al dibujo original de `lv_img` (se cuenta y el diagnóstico muestra " R").
+  - **Probado en la Mac** (`make prueba-pintar`, `esfera/host/host_pintar.c`): 20 000 áreas al azar (búfer completo o por franjas, desalineado, objeto desplazado como al deslizar) idénticas a decodificar píxel por píxel; 0 fallos.
+- **Opción 3, giro según el tiempo:** cada cuadro acerca el mapa una fracción `dt / (150 + dt)` de lo que falta (≈ 1 − e^(−dt/150 ms)), con tope de 200°/s. Con cuadros de 100 ms da el mismo 40 % que antes; con cuadros más rápidos el movimiento sigue siendo igual de rápido pero con más pasos, y parejo aunque un cuadro tarde más.
+- **Diagnóstico temporal:** al terminar un giro, la línea de estado muestra 6 s `giro <cuadros/s> c/s d<ms dibujo> p<ms pintar> (<cuadros>)`. Referencia p26–p31: ~10 c/s. Se quitará en la siguiente versión.
+- **`esfera/historial/p32_rapido.c`** (desde `p31_dorado.c`), tema `claro_cafe` (`T32`), `ESTABLE := p32`. Vista en la Mac (`make vista-tema TEMA=claro_cafe`) correcta.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p32.zip`, 3 394 425 B, MD5 a9c629f25a8ef0f7168b1b7cd16a466c, `.so` de 91 244 B (69 importaciones, todas exportadas por la v1102 salvo `lv_i18n_lang_pack`, que viene de `wf_30220_res.so` como siempre), solo relocaciones GLOB_DAT/RELATIVE, sin avisos al compilar.
+- **Qué mirar:** que el mapa se vea igual que en p31 (colores, sin rayas ni basura al girar, al deslizar a otras pantallas y al volver); el número de c/s; si aparece " R" (se usó el respaldo: entonces no hay mejora).
+
+### p31 (compilada, 9 de diciembre de 2026): p30 con tema claro dorado
+- **`esfera/historial/p31_dorado.c`** = `p30_blanco.c` con el texto de p31 en el registro; tema `claro_dorado` (`T31` en el Makefile). `ESTABLE := p31`.
+- Vista en la Mac (`make vista-tema TEMA=claro_dorado`) correcta: fondo dorado #977125 con calles claras.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p31.zip`, 3 393 065 B, MD5 57be0134fb5f4402d1c393d9163f0023, `.so` de 89 564 B, 38 archivos, sin avisos al compilar.
+
+### Resultado p30 (9 de diciembre de 2026, 15:22) ✅
+- Se instaló en 2 min 27 s (entireStart 15:20:10 → EntireEndRsp 15:22:37, 29 archivos), sin errores ni ANR. Log: `pruebas/logs/instalacion_p30.log`.
+- El usuario confirma que **todo funciona**. Pide probar ahora el tema claro dorado (p31).
+
+### p30 (compilada, 9 de diciembre de 2026): p29 con tema blanco amarillo
+- El usuario pide reemplazar el tema oscuro gris del reloj por el blanco con amarillo ("Blanco amarillo" de `mapa/estilo/temas.json`; fondo #FFFFFF, calles #E8A900, primarias #C98A00, autopistas #8F6200, acento #C98A00).
+- **`esfera/historial/p30_blanco.c`** = `p29_gris.c` con el texto de p30 en el registro; tema `blanco_amarillo` (`T30` en el Makefile). `ESTABLE := p30`.
+- Vista en la Mac (`make vista-tema TEMA=blanco_amarillo`) correcta.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p30.zip`, 3 393 162 B, MD5 2c46149a1f3be7a8ee3ff313ea88ea95, `.so` de 89 564 B, 38 archivos (igual que p29), sin avisos al compilar.
 
 ### Resultado p29 (8 de diciembre de 2026, 23:05) ✅
 - Se instaló en 2 min 18 s (entireStart 23:03:28 → EntireEndRsp 23:05:46, 29 archivos), sin errores ni ANR. Log: `pruebas/logs/instalacion_p29.log`.
