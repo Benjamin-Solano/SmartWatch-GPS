@@ -13,6 +13,11 @@ Pruebas en el reloj (p0…p29), en orden de trabajo, con lo pendiente al princip
 - [ ] **Depender menos del teléfono (pendiente de diagnóstico, decidido el 8 de diciembre de 2026).** Hoy la ubicación llega al 100 % del teléfono (Bluetooth + Mibro Fit, ~100 m, cada ~30 s quieto). El mapa, la brújula y la hora funcionan sin él. Dos pasos a valorar:
   1. **GPS del reloj durante un deporte (riesgo bajo):** esfera de diagnóstico que, con un deporte al aire libre iniciado desde el reloj, lea el contexto NMEA (`*(0x20049764+4)`, flags +0x3C, posible lat/lon `double` en +0x40/+0x48, velocidad +0x58, rumbo +0x5C) y confirme los offsets. Si se confirman, la esfera usaría el GPS propio en deportes (sin teléfono y más preciso, a costa de batería). Sustituye la tarea anterior "Validar los offsets NMEA con la p3".
   2. **Encender el GPS del reloj desde la esfera, sin deporte (riesgo alto):** llamar al driver del chip GNSS (alrededor de 0x101E0300, protocolo propietario `COM1`/`GNR`/`BDR`). Solo después de confirmar el paso 1, y con un dump de respaldo de la flash.
+- [ ] **Esfera separada de la tienda (en pausa, decidido el 9 de diciembre de 2026).** Hoy el mapa ocupa el lugar de Step Rhythm Core (41304 / `wf_30220`). Hallazgos:
+  - El nombre y la foto de la ficha en Mibro Fit vienen del servidor de Mibro y no se pueden cambiar. En el reloj sí: el nombre es el `titulo` de `app_clock_register`, y la miniatura es `wf_30220_tn.bin`, una imagen ezip de 260×260 (cf=1), que hoy sigue siendo la original.
+  - El reloj identifica las esferas solo por número (`"wf_%d"`). No permite borrar esferas desde el propio reloj.
+  - El borrado que pide la app lo atiende 0x10172E24 (v1102, no exportada). Llama a `mbr_db_wf_delete` y borra `wf_<id>`; si no la encuentra, escribe `"del wf %d no find"`. Con el id que se le pase borra cualquier esfera.
+  - Opciones: (A) id propio enviado por la ficha 41304, con una esfera "borradora" que llame a 0x10172E24 como salida; (C) **la más completa**: un instalador Android propio (envío SiFli + `switchDial`/`removeDial` con nuestro id). Falta ver si hay un SDK de SiFli público y cuáles son los UUID de Bluetooth.
 - [ ] Probar fuera de casa el arreglo de p24: al encender la pantalla tras caminar debe aparecer el último punto, no la casa.
 - [x] Visor con el contrato real: `esfera/historial/p4_mapa.c`.
 

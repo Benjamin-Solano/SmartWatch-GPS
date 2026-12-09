@@ -35,4 +35,5 @@ pruebas/logs/
 mapa/fuentes/
 mapa/salida/*/[0-9]*/
 mapa/salida/*/v_*.bin
+mapa/salida/mosaico/
 mapa/estilo/iconos_terceros/

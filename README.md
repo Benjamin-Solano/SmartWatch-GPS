@@ -47,6 +47,9 @@ Requisitos: `arm-none-eabi-gcc`, Python 3 y un entorno con `requirements.txt` en
 cd esfera
 make estable            # compila la versión estable
 make paquete-estable    # arma pruebas/LITE3_41304_1_dial_pN.zip
+
+# Opcional: Costa Rica en hojas del tamaño de la GAM, para Figma (mapa/salida/mosaico/blanco_azul/)
+make mosaico TEMA=blanco_azul
 ```
 
 El paquete se arma sobre la esfera original `41304_1_dial.zip` (en `firmware/datos/esferas/`), que no

@@ -11,6 +11,17 @@
 - Del diseño al código: `mapa/estilo/temas_figma.py --tema <tema>` genera `esfera/tema_<tema>.h` (VM_COLORES, VM_ETAPAS, TEMA_*). Los anchos de z15/z16/z18 se escalan desde z17 (×0,4, ×0,65, ×1,5). Si el borde de una vía es del mismo color que el relleno, su etapa se omite.
 - Para actualizar: cambiar en Figma, volver a exportar las variables a `mapa/estilo/temas.json` y recompilar.
 
+### Mosaico de Costa Rica para Figma (9 de diciembre de 2026)
+- `cd esfera && make mosaico TEMA=blanco_azul` dibuja Costa Rica en hojas del tamaño de la GAM y las deja en `mapa/salida/mosaico/<tema>/` (ignorado en git). Son las de la sección "Mapa del reloj (GAM) y resto de Costa Rica" en Figma.
+- **Hojas:** 0,41° × 0,27° (unos 45 × 30 km), alineadas con la GAM (oeste -84,26, sur 9,83); la GAM es la hoja `h_+0_+0`. Costa Rica cabe en 10 columnas × 13 filas (`i` = -5…4, `j` = -7…5); 69 hojas tienen datos y el resto es mar u otros países.
+- **Pasos** (`mapa/mosaico.py`):
+  1. Lee el `.pbf` una vez y escribe los datos VMAP de cada hoja (mismo formato que el reloj, sin rejilla general) con `generar_vectorial.escribir`. La hoja de la GAM sale idéntica byte a byte a `mapa/salida/gam_vectorial`.
+  2. Extrae la costa (`natural=coastline`), la frontera terrestre (relación `admin_level=2` sin tramos `maritime=yes`) y las rutas principales (`motorway`/`trunk`, `primary`, `secondary`).
+  3. `esfera/host/host_mosaico.c` dibuja cada hoja con `vmapa.h` en z17, reducida 10× y con el contraste reforzado 3×. Encima se trazan, con grosor fijo, la costa (4 px), las rutas (7/5/3 px, con los colores calle/primaria/autopista del tema) y la frontera discontinua (6 px).
+- Todas las hojas miden 3821 × 2555 px (la GAM reducida 10×); además queda `vista_general.png` con todas juntas.
+- **Solo es una vista:** las rutas gruesas, la costa y la frontera no existen en el reloj, que solo lleva la GAM (unos 4 MB de los 13,5 MiB libres).
+- Opciones: `--reduccion`, `--refuerzo`, `--autopista/--primaria/--secundaria/--costa/--frontera` (px; 0 = no trazar), `--columnas`, `--filas`, `--rehacer` (repite los pasos 1 y 2).
+
 ### Íconos minimalistas: búsqueda (8 de diciembre de 2026)
 - **Maki** (Mapbox, CC0, sin atribución): pictogramas sólidos diseñados para mapas a 15 px, con casi todas las categorías de OSM. **Elegido.**
 - **Temaki** (rapideditor, CC0): complemento de Maki; de ahí salen `shopping_mall` y `bread`.

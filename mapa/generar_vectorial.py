@@ -371,27 +371,15 @@ def construir_rejilla(elems, rj, bbox_u, m_por_u, ids):
     return dict(x0=x0, y0=y0, cols=cols, filas=filas, shift=sh, bloques=bloques, stats=stats)
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('pbf')
-    ap.add_argument('salida')
-    ap.add_argument('--bbox', nargs=4, type=float, required=True, metavar=('OESTE', 'SUR', 'ESTE', 'NORTE'))
-    ap.add_argument('--max-archivo', type=int, default=200 * 1024)
-    ap.add_argument('--max-celda', type=int, default=48 * 1024)
-    ap.add_argument('--sin-general', action='store_true', help='no generar la rejilla general (z15/z16)')
-    a = ap.parse_args()
-    o, s, e, n = a.bbox
-    lector = Lector(a.bbox)
-    lector.apply_file(a.pbf, locations=True)
-    print('elementos leídos:', len(lector.elems), file=sys.stderr)
-
+def escribir(elems, bbox, salida, max_archivo=200 * 1024, max_celda=48 * 1024, sin_general=False, imprimir=True):
+    """Escribe v_idx.bin, v_NNN.bin, v_nom.bin y manifest.json en SALIDA con los elementos de Lector."""
+    o, s, e, n = bbox
     lat_c, lon_c = (s + n) / 2, (o + e) / 2
     m_por_u = 2 * math.pi * 6378137 * math.cos(math.radians(lat_c)) / MUNDO
     bbox_u = (X(o), Y(n), X(e), Y(s))
     ids = {}
-    if a.sin_general:
-        REJILLAS[1] = dict(REJILLAS[1], clases=set())
-    rejillas = [construir_rejilla(lector.elems, rj, bbox_u, m_por_u, ids) for rj in REJILLAS]
+    cfg = [REJILLAS[0], dict(REJILLAS[1], clases=set()) if sin_general else REJILLAS[1]]
+    rejillas = [construir_rejilla(elems, rj, bbox_u, m_por_u, ids) for rj in cfg]
 
     # proyección para el reloj: X exacta (lineal); Y cuadrática ajustada en el rango de latitudes
     lat0_e7, lon0_e7 = round(lat_c * 1e7), round(lon_c * 1e7)
@@ -410,7 +398,7 @@ def main():
     assert err_y < 2
 
     # repartir bloques en archivos
-    os.makedirs(a.salida, exist_ok=True)
+    os.makedirs(salida, exist_ok=True)
     archivos = [bytearray()]
     tablas = []
     grandes = []
@@ -419,12 +407,12 @@ def main():
         for f in range(r['filas']):
             for c in range(r['cols']):
                 b = r['bloques'].get((c, f), b'')
-                if len(b) > a.max_celda:
+                if len(b) > max_celda:
                     grandes.append((r['shift'], c, f, len(b)))
                 if not b:
                     tab += struct.pack('<II', 0, 0)
                     continue
-                if len(archivos[-1]) + len(b) > a.max_archivo:
+                if len(archivos[-1]) + len(b) > max_archivo:
                     archivos.append(bytearray())
                 tab += struct.pack('<II', (len(archivos) - 1) << 24 | len(archivos[-1]), len(b))
                 archivos[-1] += b
@@ -438,14 +426,14 @@ def main():
         cab += struct.pack('<IIHH', r['x0'], r['y0'], r['cols'], r['filas'])
     cab += struct.pack('<BBH', rejillas[0]['shift'], rejillas[1]['shift'], 0)
     assert len(cab) == 64, len(cab)
-    with open(os.path.join(a.salida, 'v_idx.bin'), 'wb') as fh:
+    with open(os.path.join(salida, 'v_idx.bin'), 'wb') as fh:
         fh.write(cab + b''.join(tablas))          # 64 + 8·n: ya es múltiplo de 4
     for i, b in enumerate(archivos):
-        with open(os.path.join(a.salida, 'v_%03d.bin' % i), 'wb') as fh:
+        with open(os.path.join(salida, 'v_%03d.bin' % i), 'wb') as fh:
             fh.write(b)
     i = len(archivos)                             # quitar archivos de datos sobrantes de una generación anterior
-    while os.path.exists(os.path.join(a.salida, 'v_%03d.bin' % i)):
-        os.remove(os.path.join(a.salida, 'v_%03d.bin' % i))
+    while os.path.exists(os.path.join(salida, 'v_%03d.bin' % i)):
+        os.remove(os.path.join(salida, 'v_%03d.bin' % i))
         i += 1
 
     # nombres: u32 n, u32 desp[n+1] (desde el inicio del archivo), textos UTF-8 sin terminador
@@ -459,21 +447,38 @@ def main():
     desp.append(d)
     nom = struct.pack('<I', len(textos)) + struct.pack('<%dI' % len(desp), *desp) + b''.join(textos)
     nom += bytes(-len(nom) % 4)
-    with open(os.path.join(a.salida, 'v_nom.bin'), 'wb') as fh:
+    with open(os.path.join(salida, 'v_nom.bin'), 'wb') as fh:
         fh.write(nom)
-    man = dict(formato='VMAP4', nombres=len(textos), bytes_nombres=len(nom), bbox=a.bbox, archivos=len(archivos),
+    man = dict(formato='VMAP4', nombres=len(textos), bytes_nombres=len(nom), bbox=list(bbox), archivos=len(archivos),
                bytes_datos=sum(len(b) for b in archivos), bytes_indice=64 + sum(len(t) for t in tablas),
                rejillas=[])
-    for rj, r in zip(REJILLAS, rejillas):
+    for rj, r in zip(cfg, rejillas):
         tam = sorted(len(b) for b in r['bloques'].values())
         man['rejillas'].append(dict(nombre=rj['nombre'], shift=r['shift'], cols=r['cols'], filas=r['filas'],
                                     celdas_con_datos=len(tam), celda_max=tam[-1] if tam else 0,
                                     celda_p95=tam[int(len(tam) * 0.95)] if tam else 0,
                                     por_clase={k: dict(elementos=v[0], bytes=v[1]) for k, v in sorted(r['stats'].items())}))
     man['celdas_grandes'] = grandes[:20]
-    with open(os.path.join(a.salida, 'manifest.json'), 'w') as fh:
+    with open(os.path.join(salida, 'manifest.json'), 'w') as fh:
         json.dump(man, fh, indent=1, ensure_ascii=False)
-    print(json.dumps(man, indent=1, ensure_ascii=False))
+    if imprimir:
+        print(json.dumps(man, indent=1, ensure_ascii=False))
+    return man
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('pbf')
+    ap.add_argument('salida')
+    ap.add_argument('--bbox', nargs=4, type=float, required=True, metavar=('OESTE', 'SUR', 'ESTE', 'NORTE'))
+    ap.add_argument('--max-archivo', type=int, default=200 * 1024)
+    ap.add_argument('--max-celda', type=int, default=48 * 1024)
+    ap.add_argument('--sin-general', action='store_true', help='no generar la rejilla general (z15/z16)')
+    a = ap.parse_args()
+    lector = Lector(a.bbox)
+    lector.apply_file(a.pbf, locations=True)
+    print('elementos leídos:', len(lector.elems), file=sys.stderr)
+    escribir(lector.elems, a.bbox, a.salida, a.max_archivo, a.max_celda, a.sin_general)
 
 
 if __name__ == '__main__':

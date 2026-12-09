@@ -178,6 +178,13 @@ build/host_vista_$(TEMA): host/host_vista.c vmapa.h tema_$(TEMA).h
 vista-tema: build/host_vista_$(TEMA)
 	mkdir -p build/vista
 	for z in 17 18; do build/host_vista_$(TEMA) $(VECTORIAL) 9.9233 -84.0766 $$z build/vista/$(TEMA)_z$$z.ppm; done
+# mosaico de Costa Rica en hojas del tamaño de la GAM, para Figma (mapa/salida/mosaico/<tema>/):
+#   make mosaico TEMA=blanco_azul
+build/host_mosaico_$(TEMA): host/host_mosaico.c vmapa.h tema_$(TEMA).h
+	mkdir -p build
+	cc -O2 -Wall -Wextra -Wno-unused-function -I. -DTEMA_H='"tema_$(TEMA).h"' -o $@ host/host_mosaico.c
+mosaico: build/host_mosaico_$(TEMA)
+	cd .. && .venv/bin/python -I mapa/mosaico.py --host esfera/build/host_mosaico_$(TEMA) --tema $(TEMA)
 paquete-p16: P := p16
 paquete-p16: build/p16/wf_30220.so
 # p17: p16 con la hora arriba (32 px) y una línea de estado; el diagnóstico pasa a la consola
@@ -308,4 +315,4 @@ verificar: build/p2/wf_30220.so build/p3/wf_30220.so build/p4/wf_30220.so build/
 clean:
 	rm -rf build
 
-.PHONY: estable paquete-estable p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 p12 paquete-p12 p13 paquete-p13 p14 paquete-p14 p15 paquete-p15 p16 paquete-p16 p17 paquete-p17 p18 paquete-p18 p19 paquete-p19 p20 paquete-p20 p21 paquete-p21 p22 paquete-p22 p23 paquete-p23 p24 paquete-p24 p25 paquete-p25 p26 paquete-p26 p27 paquete-p27 p28 paquete-p28 p29 paquete-p29 vista-tema verificar clean
+.PHONY: estable paquete-estable p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 p12 paquete-p12 p13 paquete-p13 p14 paquete-p14 p15 paquete-p15 p16 paquete-p16 p17 paquete-p17 p18 paquete-p18 p19 paquete-p19 p20 paquete-p20 p21 paquete-p21 p22 paquete-p22 p23 paquete-p23 p24 paquete-p24 p25 paquete-p25 p26 paquete-p26 p27 paquete-p27 p28 paquete-p28 p29 paquete-p29 vista-tema mosaico verificar clean
