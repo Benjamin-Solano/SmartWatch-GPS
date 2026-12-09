@@ -326,7 +326,8 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
 - ~~p23: versión estable = p22 sin el texto "© OpenStreetMap" en pantalla~~ instalada ✅
 - **p24: VERSIÓN ESTABLE** = p23 que arranca en la última ubicación conocida y en z18 — instalada (z18 ✅; falta probar el arranque fuera de casa)
 - ~~p25: mapa que gira con la brújula (rumbo hacia arriba, como un minimapa)~~ instalada ✅ (saltos de 8° muy bruscos)
-- **p26: VERSIÓN ESTABLE** = p25 con el giro animado (pasos chicos cada 30 ms mientras gira) — instalada ✅ (falta probar fuera de casa el arranque en el último punto, desde p24)
+- ~~p26: versión estable = p25 con el giro animado (pasos chicos cada 30 ms mientras gira)~~ instalada ✅
+- **p27: VERSIÓN ESTABLE** = p26 con la posición a 2/3 de la pantalla, flecha atenuada con dato viejo y tema oscuro amarillo — instalada ✅ (falta probar fuera de casa el arranque en el último punto, desde p24)
 
 ### Resultado p14 (8 de diciembre de 2026, 12:57) ✅
 - Se instaló en 2 min 21 s (4,49 MB), sin errores. Log: `datos/logs/instalacion_p14.log`.
@@ -393,6 +394,20 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
   - si el punto queda en el sitio correcto (orden lon/lat);
   - si vibra;
   - si al salir de la esfera el reloj sigue normal (notificaciones, menú y deportes).
+
+### Resultado p27 (8 de diciembre de 2026, 22:29) ✅
+- Se instaló en 2 min 17 s (entireStart 22:27:17 → EntireEndRsp 22:29:34), sin errores ni ANR. Log: `datos/logs/instalacion_p27.log`. Mibro Fit sigue pidiendo la ubicación al mostrarse la esfera.
+- El usuario confirma que **todo está en orden y funciona como debe** (tema, posición a 2/3, flecha atenuada). **p27 es la versión estable actual.**
+
+### p27 (compilada, 8 de diciembre de 2026): más mapa por delante, flecha atenuada, tema oscuro amarillo
+- **Pedido del usuario:** las sugerencias 1 (ver más de lo que viene) y 2 (flecha que avisa del dato viejo), y el tema oscuro amarillo.
+- **`visor/p27_adelante.c`** (desde p26):
+  - **Posición a ~2/3:** la flecha (o el punto) va en y = 313 (`DESP_Y` 80 px bajo el centro). Para dibujar, la vista se centra en el punto que queda 80 px por delante de la posición, girado con el rumbo: (dx, dy) = (80·sen, −80·cos) px → unidades z20. `vmapa.h` no cambia y las celdas cargadas siguen cubriendo el círculo. La reserva de la flecha para rótulos/íconos se mueve con ella. La "N" sigue girando alrededor del centro de la pantalla.
+  - **Flecha atenuada:** si la ubicación no es en vivo ("esperando", "dato viejo", última de antigüedad desconocida) o tiene **60 s o más**, la flecha (`lv_obj_set_style_local_image_opa`, exportada) y el punto bajan a opacidad 90/255.
+  - **Tema `oscuro_amarillo`** fijo para p27 (`T27` en el Makefile).
+- **Corrección del Makefile:** las reglas `flecha_%.h`, `flechachica_%.h` e `iconos_%.h` sacaban los colores de `$(TEMA)` y no del nombre del archivo. Ahora usan `TEMA_DE` (`--tema $*`). Los archivos del tema por defecto salen iguales.
+- **Vista previa** (copia de `host_vista.c` con el mismo desplazamiento): con rumbo 0° y 90° la posición queda a 2/3 y en el mismo sitio de la cuadra que en p25.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p27.zip`, 3 393 147 B, MD5 8aca2276b107ad972318fcc0f19f785a, `.so` de 89 600 B (63 importaciones), sin avisos al compilar.
 
 ### Resultado p26 (8 de diciembre de 2026, 21:29) ✅
 - Se instaló en 2 min 19 s (entireStart 21:26:51 → EntireEndRsp 21:29:10), sin errores ni ANR. Log: `datos/logs/instalacion_p26.log`. Mibro Fit sigue pidiendo la ubicación al mostrarse la esfera.

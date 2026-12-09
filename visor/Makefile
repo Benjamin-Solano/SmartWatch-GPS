@@ -28,6 +28,7 @@
 #   make p24 / paquete-p24 -> VERSIÓN ESTABLE: p23 que arranca en la última ubicación conocida y en z18
 #   make p25 / paquete-p25 -> p24 con el mapa que gira con la brújula (minimapa)
 #   make p26 / paquete-p26 -> p25 con el giro animado (más fluido)
+#   make p27 / paquete-p27 -> p26 con la posición a 2/3 de la pantalla, flecha atenuada con dato viejo y tema oscuro_amarillo
 #   make vista-p11 ->vistas previas con el mismo código de dibujo (build/vista/)
 #   make verificar -> analiza las importaciones contra datos/v1102/exports_hcpu.tsv
 #   make clean
@@ -144,20 +145,22 @@ build/p15/wf_30220.so: vmapa.h flecha_cono.h iconos_poi.h
 TEMA     ?= poster_turquesa
 TEMA_PY  := ../.venv/bin/python -I ../herramientas/temas_figma.py --tema $(TEMA)
 TEMA_DEP := ../herramientas/temas_figma.py ../diseno/temas.json
+# en las reglas tema_%.h, flecha_%.h, etc.: el tema que dice el nombre del archivo ($*)
+TEMA_DE   = ../.venv/bin/python -I ../herramientas/temas_figma.py --tema $*
 p16: build/p16/wf_30220.so
 tema_%.h: $(TEMA_DEP)
 	../.venv/bin/python -I ../herramientas/temas_figma.py --tema $* > $@
 flecha_%.h: ../herramientas/flecha.py $(TEMA_DEP)
 	../.venv/bin/python -I ../herramientas/flecha.py --lado 32 --cono 56 --radio 85 --cono-alfa 110 \
-	  --relleno "$$($(TEMA_PY) --valor capa/acento)" --borde "$$($(TEMA_PY) --valor mapa/fondo)" \
-	  --cono-color "$$($(TEMA_PY) --valor capa/acento)" > $@
+	  --relleno "$$($(TEMA_DE) --valor capa/acento)" --borde "$$($(TEMA_DE) --valor mapa/fondo)" \
+	  --cono-color "$$($(TEMA_DE) --valor capa/acento)" > $@
 flechachica_%.h: ../herramientas/flecha.py $(TEMA_DEP)
 	../.venv/bin/python -I ../herramientas/flecha.py --lado 32 --cono 56 --radio 60 --cono-alfa 110 \
-	  --relleno "$$($(TEMA_PY) --valor capa/acento)" --borde "$$($(TEMA_PY) --valor mapa/fondo)" \
-	  --cono-color "$$($(TEMA_PY) --valor capa/acento)" > $@
+	  --relleno "$$($(TEMA_DE) --valor capa/acento)" --borde "$$($(TEMA_DE) --valor mapa/fondo)" \
+	  --cono-color "$$($(TEMA_DE) --valor capa/acento)" > $@
 iconos_%.h: ../herramientas/iconos_poi.py $(wildcard ../herramientas/iconos/*.svg) $(TEMA_DEP)
-	../.venv/bin/python -I ../herramientas/iconos_poi.py --color "$$($(TEMA_PY) --valor 'capa/poi fondo')" \
-	  --glifo-color "$$($(TEMA_PY) --valor 'capa/poi glifo')" --borde-color "$$($(TEMA_PY) --valor mapa/fondo)" > $@
+	../.venv/bin/python -I ../herramientas/iconos_poi.py --color "$$($(TEMA_DE) --valor 'capa/poi fondo')" \
+	  --glifo-color "$$($(TEMA_DE) --valor 'capa/poi glifo')" --borde-color "$$($(TEMA_DE) --valor mapa/fondo)" > $@
 CF_TEMA := -DTEMA_H='"tema_$(TEMA).h"' -DFLECHA_H='"flecha_$(TEMA).h"' -DICONOS_H='"iconos_$(TEMA).h"'
 build/p16/wf_30220.so: CFLAGS += $(CF_TEMA)
 build/p16/wf_30220.so: vmapa.h tema_$(TEMA).h flecha_$(TEMA).h iconos_$(TEMA).h
@@ -230,6 +233,13 @@ build/p26/wf_30220.so: CFLAGS += -DVM_GIRO -DTEMA_H='"tema_$(TEMA).h"' -DFLECHA_
 build/p26/wf_30220.so: vmapa.h tema_$(TEMA).h flechachica_$(TEMA).h iconos_$(TEMA).h
 paquete-p26: P := p26
 paquete-p26: build/p26/wf_30220.so
+# p27: posición a 2/3 de la pantalla, flecha atenuada con dato viejo; siempre con el tema oscuro_amarillo
+T27 := oscuro_amarillo
+p27: build/p27/wf_30220.so
+build/p27/wf_30220.so: CFLAGS += -DVM_GIRO -DTEMA_H='"tema_$(T27).h"' -DFLECHA_H='"flechachica_$(T27).h"' -DICONOS_H='"iconos_$(T27).h"'
+build/p27/wf_30220.so: vmapa.h tema_$(T27).h flechachica_$(T27).h iconos_$(T27).h
+paquete-p27: P := p27
+paquete-p27: build/p27/wf_30220.so
 paquete-p11: P := p11
 paquete-p12: P := p12
 paquete-p13: P := p13
@@ -240,7 +250,7 @@ paquete-p12: build/p12/wf_30220.so
 paquete-p13: build/p13/wf_30220.so
 paquete-p14: build/p14/wf_30220.so
 paquete-p15: build/p15/wf_30220.so
-paquete-p11 paquete-p12 paquete-p13 paquete-p14 paquete-p15 paquete-p16 paquete-p17 paquete-p18 paquete-p19 paquete-p20 paquete-p21 paquete-p22 paquete-p23 paquete-p24 paquete-p25 paquete-p26:
+paquete-p11 paquete-p12 paquete-p13 paquete-p14 paquete-p15 paquete-p16 paquete-p17 paquete-p18 paquete-p19 paquete-p20 paquete-p21 paquete-p22 paquete-p23 paquete-p24 paquete-p25 paquete-p26 paquete-p27:
 	mkdir -p build/piezas_$(P)
 	cp $(VECTORIAL)/v_*.bin build/piezas_$(P)/
 	for f in build/piezas_$(P)/*.bin; do $(PY) ../herramientas/crc_mpeg2.py anadir $$f > /dev/null; done
@@ -273,4 +283,4 @@ verificar: build/p2/wf_30220.so build/p3/wf_30220.so build/p4/wf_30220.so build/
 clean:
 	rm -rf build
 
-.PHONY: p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 p12 paquete-p12 p13 paquete-p13 p14 paquete-p14 p15 paquete-p15 p16 paquete-p16 p17 paquete-p17 p18 paquete-p18 p19 paquete-p19 p20 paquete-p20 p21 paquete-p21 p22 paquete-p22 p23 paquete-p23 p24 paquete-p24 p25 paquete-p25 p26 paquete-p26 vista-tema verificar clean
+.PHONY: p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 p12 paquete-p12 p13 paquete-p13 p14 paquete-p14 p15 paquete-p15 p16 paquete-p16 p17 paquete-p17 p18 paquete-p18 p19 paquete-p19 p20 paquete-p20 p21 paquete-p21 p22 paquete-p22 p23 paquete-p23 p24 paquete-p24 p25 paquete-p25 p26 paquete-p26 p27 paquete-p27 vista-tema verificar clean
