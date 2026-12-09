@@ -3,7 +3,7 @@
 > Las rutas se actualizaron a la estructura de carpetas del 8 de diciembre de 2026 (esfera/, mapa/, firmware/, empaquetado/, docs/).
 
 ## Diseño en Figma (8 de diciembre de 2026)
-- Archivo de Figma "Mapa reloj – temas" (en los borradores del usuario). Copia en el repositorio: `mapa/estilo/` (`temas.json` con los valores de las variables, `pantallas/*.png` con las 10 pantallas).
+- Archivo de Figma "Mapa reloj – temas" (en los borradores del usuario). Copia en el repositorio: `mapa/estilo/` (`temas.json` con los valores de las variables, `docs/pantallas/*.png` con las 21 pantallas, una por tema).
 - Colección de variables "Mapa", un modo por tema (10, el máximo del plan Pro): Claro, Oscuro (rojo), Plano claro, Plano azul, Oscuro amarillo, morado, verde y gris, Póster rojo y Póster turquesa.
   - `mapa/*` = colores 0–13 de la paleta del búfer del mapa (`mapa/textura` = 13, rayado de las cuadras; igual al fondo = sin rayado).
   - `capa/*` = colores de las capas LVGL (rótulos, flecha, íconos); `ancho/*` = ancho de línea a z17.

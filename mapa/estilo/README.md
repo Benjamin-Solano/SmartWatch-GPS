@@ -9,7 +9,8 @@ Datos del mapa en las capturas: © colaboradores de OpenStreetMap (ODbL). Ícono
 
 ## Contenido
 
-- `temas.json`: valores de las variables de Figma (colección "Mapa", un modo por tema).
+- `temas.json`: valores de las variables de Figma, un modo por tema. Figma admite 10 modos por colección, así que los temas
+  están repartidos en las colecciones "Mapa", "Mapa 2" y "Mapa 3"; todas tienen las mismas variables.
   - `mapa/*`: los 14 colores de la paleta del búfer del mapa, índices 0–13.
   - `capa/*`: colores de las capas LVGL (texto, acento, íconos).
   - `ancho/*`: anchos de línea en px a z17.
@@ -24,6 +25,9 @@ Datos del mapa en las capturas: © colaboradores de OpenStreetMap (ODbL). Ícono
 | Plano azul | `plano_azul.png` | Plano arquitectónico: solo azul y blanco |
 | Póster rojo | `poster_rojo.png` | Carmesí con calles crema y rayado de cuadras |
 | **Póster turquesa** | `poster_turquesa.png` | Verde azulado con calles turquesa y crema y rayado de cuadras. **Es el de las pruebas en el reloj (p16).** |
+| Claro morado / dorado / gris / celeste / café | `claro_*.png` | Como Plano azul: fondo de color con líneas blancas finas |
+| Blanco rojo / azul / verde / morado / turquesa | `blanco_*.png` | Fondo blanco con líneas finas de un solo color en tres tonos (calle, primaria, autopista); parques sin pintar |
+| Blanco amarillo | `blanco_amarillo.png` | Igual, en tono ámbar para que se lea sobre blanco |
 
 ## Del diseño al reloj
 
