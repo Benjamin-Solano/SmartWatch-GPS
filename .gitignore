@@ -5,34 +5,34 @@ __pycache__/
 *.pyc
 
 # --- Salidas de compilación (se regeneran con make) ---
-visor/build/
-visor/flecha.h
-visor/flecha_*.h
-visor/flechachica_*.h
-visor/iconos_*.h
-visor/tema_*.h
+esfera/build/
+esfera/flecha.h
+esfera/flecha_*.h
+esfera/flechachica_*.h
+esfera/iconos_*.h
+esfera/tema_*.h
 
 # --- Material propietario de terceros (Mibro / SiFli): NO redistribuir ---
 # APK de Mibro Fit y su descompilación, firmware y OTA, desensamblado y cadenas del firmware,
 # esferas oficiales y los paquetes de prueba que las contienen.
-datos/apk/
-datos/ota_res/
-datos/ota_v1099/
-datos/ota_v1102/
-datos/v1099/
-datos/v1102/*
-!datos/v1102/exports_hcpu.tsv
-datos/esferas/
-datos/esferas_extraidas/
+firmware/datos/apk/
+firmware/datos/ota_res/
+firmware/datos/ota_v1099/
+firmware/datos/ota_v1102/
+firmware/datos/v1099/
+firmware/datos/v1102/*
+!firmware/datos/v1102/exports_hcpu.tsv
+firmware/datos/esferas/
+firmware/datos/esferas_extraidas/
 pruebas/
 
 # --- Datos personales ---
-# logcat completo del teléfono: MAC del reloj, otras apps, ubicaciones, cuentas
-datos/logs/
+# logcat completo del teléfono (pruebas/logs/, dentro de pruebas/, ya ignorado): MAC del reloj, otras apps,
+# ubicaciones, cuentas
+pruebas/logs/
 
 # --- Datos grandes y regenerables ---
-datos/osm_pbf/
-datos/osm_cache/
-mapas/*/[0-9]*/
-mapas/*/v_*.bin
-datos/iconos_terceros/
+mapa/fuentes/
+mapa/salida/*/[0-9]*/
+mapa/salida/*/v_*.bin
+mapa/estilo/iconos_terceros/
