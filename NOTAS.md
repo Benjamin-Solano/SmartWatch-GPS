@@ -323,7 +323,10 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
 - ~~p20: dibujo indexado por clase (sin regenerar el mapa) + flecha sin antialias~~ instalada ✅ (z18: d65 → 28 ms)
 - ~~p21: cono más corto (radio 60) + redibujo cada 12 px~~ instalada ✅ (fl 42 → 24 ms)
 - ~~p22: versión estable = p21 sin la línea de diagnóstico~~ instalada ✅
-- **p23: VERSIÓN ESTABLE** = p22 sin el texto "© OpenStreetMap" en pantalla — instalada ✅
+- ~~p23: versión estable = p22 sin el texto "© OpenStreetMap" en pantalla~~ instalada ✅
+- **p24: VERSIÓN ESTABLE** = p23 que arranca en la última ubicación conocida y en z18 — instalada (z18 ✅; falta probar el arranque fuera de casa)
+- ~~p25: mapa que gira con la brújula (rumbo hacia arriba, como un minimapa)~~ instalada ✅ (saltos de 8° muy bruscos)
+- **p26: VERSIÓN ESTABLE** = p25 con el giro animado (pasos chicos cada 30 ms mientras gira) — instalada ✅ (falta probar fuera de casa el arranque en el último punto, desde p24)
 
 ### Resultado p14 (8 de diciembre de 2026, 12:57) ✅
 - Se instaló en 2 min 21 s (4,49 MB), sin errores. Log: `datos/logs/instalacion_p14.log`.
@@ -390,6 +393,61 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
   - si el punto queda en el sitio correcto (orden lon/lat);
   - si vibra;
   - si al salir de la esfera el reloj sigue normal (notificaciones, menú y deportes).
+
+### Resultado p26 (8 de diciembre de 2026, 21:29) ✅
+- Se instaló en 2 min 19 s (entireStart 21:26:51 → EntireEndRsp 21:29:10), sin errores ni ANR. Log: `datos/logs/instalacion_p26.log`. Mibro Fit sigue pidiendo la ubicación al mostrarse la esfera.
+- El usuario confirma que **todo responde como debería**: giro fluido, frenado, nombres e íconos al parar, quieto sin temblor, deslizar y tocar normales. **p26 es la versión estable actual.**
+
+### p26 (compilada, 8 de diciembre de 2026): giro animado
+- **Resultado p25:** se instaló en 2 min 21 s (entireStart 21:13:35 → EntireEndRsp 21:15:56), sin errores ni ANR. Log: `datos/logs/instalacion_p25.log`. El usuario confirma que el giro, la "N" y la quietud están bien, pero **los saltos al girar son muy bruscos**.
+- **Límite:** la pantalla puede refrescar más rápido, pero cada cuadro del mapa girado es un redibujo completo: ~28 ms de dibujo z18 + ~71 ms de refresco de LVGL (imagen indexada de 4 bits, sin RAM para RGB565 ni giro por LVGL). Tope realista: **~8–10 cuadros/s** mientras gira.
+- **`visor/p26_suave.c`** (desde p25):
+  - Mientras hay giro pendiente, la tarea pasa a **30 ms** (`lv_task_set_period`, exportada en 0x10120e01); al terminar vuelve a 250 ms.
+  - Cada cuadro avanza el **40 % de lo que falta**, entre 1° y 20°: arranca rápido y frena al llegar.
+  - **Zona muerta de 3°** sobre la brújula para que no tiemble quieto.
+  - Nombres e íconos se ocultan durante el giro y vuelven al parar (también si se pausa a medio giro).
+  - Lo lento (fijación, hora, estado) sigue cada 250 ms / 2 s como antes.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p26.zip`, 3 393 467 B, MD5 d58b1cae5cb7c50aac0c6f67df26cd53, `.so` de 89 208 B (62 importaciones), sin avisos al compilar.
+
+### p25 (compilada, 8 de diciembre de 2026): el mapa gira, la flecha queda fija
+- **Pedido del usuario:** que no gire la flecha sino el mapa, como el minimapa de un videojuego.
+- **Por qué no con LVGL:** LVGL 7 no puede girar imágenes indexadas (el mapa es 4 bits indexado y no hay RAM para RGB565). El giro se hace en nuestro dibujador.
+- **`vmapa.h` con `-DVM_GIRO`:**
+  - `vm_t` gana `gc`, `gs` (cos y sen en Q14).
+  - La macro `VM_A_PANTALLA` gira cada punto alrededor del centro antes de rasterizar: x' = x·cos + y·sen, y' = y·cos − x·sen (multiplicación en 64 bits; no añade importaciones).
+  - Calles, áreas, íconos y candidatos a rótulo salen ya girados; los rótulos siguen horizontales y el rayado sigue fijo a la pantalla.
+  - Sin `VM_GIRO` el código es el de antes (p16–p24 y `host_vista` sin cambios).
+  - Las celdas que se cargan cubren un cuadrado de ±245 px, que contiene el círculo de la pantalla para cualquier giro.
+- **`visor/p25_giro.c`** (desde p24):
+  - Tabla `SENO_Q14[0..90]`; `poner_giro()` antes de cada `vm_dibujar`.
+  - La flecha ya no usa `lv_img_set_angle`: apunta siempre hacia arriba.
+  - El mapa se redibuja entero cuando el rumbo cambia **≥ 8°** (`GIRO_MIN` 80), para no seguir el temblor de la brújula. Cada giro cuesta ≈ 28 ms de dibujo z18 + ~71 ms de refresco.
+  - Una **"N"** (16 px, color de acento) en el borde, a 218 px del centro, marca el norte.
+  - Sin brújula: norte arriba y el punto en lugar de la flecha, como antes.
+- **Vista previa:** `host_vista.c` acepta un 6.º argumento opcional con el rumbo (compilado con `-DVM_GIRO -lm`). Con 90° (este arriba), el parque que está al suroeste queda abajo a la derecha: el sentido del giro es correcto.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p25.zip`, 3 393 143 B, MD5 6db4d110e7dce55a73668c8472bde6d2, `.so` de 88 800 B (61 importaciones), sin avisos al compilar.
+- **Qué mirar en el reloj:** que el mapa gire hacia el lado correcto al girar el cuerpo, que no tiemble estando quieto, y si la respuesta (~0,1 s por giro, a partir de 8°) se siente fluida o lenta.
+
+### Resultado p24: instalación (8 de diciembre de 2026, 21:01)
+- Se instaló en 2 min 20 s (entireStart 20:58:51 → EntireEndRsp 21:01:12), sin errores ni ANR. Log: `datos/logs/instalacion_p24.log`.
+- Mibro Fit pide la ubicación al mostrarse la esfera, como antes (sesiones fused a las 21:01:14, 21:01:22, 21:01:34, 21:03:39 y 21:03:47).
+- El usuario confirma que abre en **z18** ✅.
+- **Pendiente:** probar fuera de la casa que al encender la pantalla aparezca el último punto y no la casa.
+
+### p24 (compilada, 8 de diciembre de 2026): arranque en la última ubicación + z18
+- **Prueba caminando con la p23 (relato del usuario, ~2 h, sin log):**
+  - La ubicación se actualiza bien al caminar y la flecha sigue la calle.
+  - La batería no fue problema y las tildes se ven bien.
+  - **Fallo:** al encender la pantalla aparece primero la casa y ~5 s después salta a la posición actual.
+  - En z17 cuesta leer el mapa a simple vista en la calle.
+- **Causa del salto:** en `resume`, `deporte_activar` tomaba la fijación que ya estaba en S+0x130 como base y la ignoraba (`t == fij_base`). Sin fijación "nueva", `leer_pos` usaba la struct de la orden 0x26 (ubicación que manda Mibro Fit al sincronizar, la de la casa) hasta que llegaba otra fijación del teléfono.
+- **Arreglo (`visor/p24_estable.c`):**
+  - Si la fijación de S+0x130 es la última que vio la esfera (`t == fij_ult`), no se toma como base: se sigue usando con su antigüedad real (`tick_vivo`, el estado sobrevive a pause/resume).
+  - Si es de antigüedad desconocida (p. ej. tras `create`), también se usa como posición, con "GPS · esperando", hasta que llegue una nueva (`leer_pos_deporte` devuelve 2, `e->ultima`).
+  - La struct del clima solo se usa si S+0x130 está vacía o no es válida.
+  - `Z_INICIAL` 17 → **18**; el toque sigue alternando z17/z18.
+- Lo que no cambia: si se camina con la pantalla apagada, al encenderla se ve primero el punto donde se apagó y unos segundos después el actual (el teléfono no manda ubicación con la pantalla apagada, para no gastar batería).
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p24.zip`, 3 392 548 B, MD5 33da99d23483f722cac461b5d2e1e308, `.so` de 88 128 B (62 importaciones), sin avisos al compilar.
 
 ### Resultado p23 (8 de diciembre de 2026, 18:03) ✅
 - Se instaló en 2 min 17 s (entireStart 18:01:26 → EntireEndRsp 18:03:44), sin errores ni ANR. Log: `datos/logs/instalacion_p23.log` (se corta a las 18:27 porque el teléfono se desconectó de adb; no afecta).

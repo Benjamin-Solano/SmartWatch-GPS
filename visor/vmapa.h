@@ -72,7 +72,25 @@ typedef struct {
     int npoi;
     /* estadísticas del último dibujo */
     uint32_t elementos, puntos, bytes_leidos, recortes, celdas;
+#ifdef VM_GIRO
+    int32_t gc, gs;               /* giro del mapa alrededor del centro: cos y sen en Q14 (gc = 16384, gs = 0: norte arriba) */
+#endif
 } vm_t;
+
+/* Unidades z20 relativas al centro (ux, uy) -> subpíxeles de pantalla (sx, sy).
+   Con VM_GIRO se gira el mapa: x' = x·cos + y·sen, y' = y·cos − x·sen (rumbo hacia arriba). */
+#ifdef VM_GIRO
+#define VM_A_PANTALLA(vm, ux, uy, sh, sx, sy) do {                                                   \
+        int32_t gx_ = ((ux) * 16) >> (sh), gy_ = ((uy) * 16) >> (sh);                               \
+        (sx) = (int32_t)(((int64_t)gx_ * (vm)->gc + (int64_t)gy_ * (vm)->gs) >> 14) + VM_W * 8;     \
+        (sy) = (int32_t)(((int64_t)gy_ * (vm)->gc - (int64_t)gx_ * (vm)->gs) >> 14) + VM_H * 8;     \
+    } while (0)
+#else
+#define VM_A_PANTALLA(vm, ux, uy, sh, sx, sy) do {                                                   \
+        (sx) = (((ux) * 16) >> (sh)) + VM_W * 8;                                                     \
+        (sy) = (((uy) * 16) >> (sh)) + VM_H * 8;                                                     \
+    } while (0)
+#endif
 
 /* ---- utilidades ---- */
 static uint32_t vm_u32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
@@ -477,9 +495,11 @@ static void vm_celda_etapa(vm_t *vm, const vm_celda_t *k, int32_t ox, int32_t oy
         }
         if (clase >= VM_P_BASE) {                  /* punto de interés: un solo punto */
             int32_t x = vm_zz(vm_varint(&p, fin)), y = vm_zz(vm_varint(&p, fin));
-            if (et->clase == VM_P_BASE && clase - VM_P_BASE <= VM_POI_MAX[iz])
-                vm_poi_candidato(vm, clase - VM_P_BASE, nombre, (((ox + x) * 16) >> sh) + VM_W * 8,
-                                 (((oy + y) * 16) >> sh) + VM_H * 8);
+            if (et->clase == VM_P_BASE && clase - VM_P_BASE <= VM_POI_MAX[iz]) {
+                int32_t sx, sy;
+                VM_A_PANTALLA(vm, ox + x, oy + y, sh, sx, sy);
+                vm_poi_candidato(vm, clase - VM_P_BASE, nombre, sx, sy);
+            }
             continue;
         }
         int es_area = clase < 16;
@@ -500,8 +520,8 @@ static void vm_celda_etapa(vm_t *vm, const vm_celda_t *k, int32_t ox, int32_t oy
                 if (!dibujar)
                     continue;
                 /* unidades z20 relativas al centro -> subpíxeles */
-                int32_t sx = (((ox + x) * 16) >> sh) + VM_W * 8;
-                int32_t sy = (((oy + y) * 16) >> sh) + VM_H * 8;
+                int32_t sx, sy;
+                VM_A_PANTALLA(vm, ox + x, oy + y, sh, sx, sy);
                 if (es_area) {
                     if (nanill < VM_MAX_ANILLOS && total < VM_MAX_PTS) {
                         vm->pts[2 * total] = sx;

@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
 #include <time.h>
 
 static const char *DIR_MAPA;
@@ -48,7 +49,7 @@ static int medir(void *ctx, int hueco, int32_t nombre, int *w, int *h)
 int main(int argc, char **argv)
 {
     if (argc < 6) {
-        fprintf(stderr, "uso: %s DIR LAT LON Z salida.ppm\n", argv[0]);
+        fprintf(stderr, "uso: %s DIR LAT LON Z salida.ppm [RUMBO, con -DVM_GIRO]\n", argv[0]);
         return 2;
     }
     DIR_MAPA = argv[1];
@@ -63,6 +64,11 @@ int main(int argc, char **argv)
     uint32_t X, Y;
     vm_proyectar(&vm, lat, lon, &X, &Y);
     int z = atoi(argv[4]);
+#ifdef VM_GIRO
+    double rumbo = argc > 6 ? atof(argv[6]) * 3.14159265358979 / 180.0 : 0.0;   /* 7.º argumento: rumbo en grados */
+    vm.gc = (int32_t)lround(16384.0 * cos(rumbo));
+    vm.gs = (int32_t)lround(16384.0 * sin(rumbo));
+#endif
     clock_t t0 = clock();
     vm_dibujar(&vm, X, Y, z);
     double ms = (clock() - t0) * 1000.0 / CLOCKS_PER_SEC;
