@@ -29,6 +29,8 @@
 #   make p25 / paquete-p25 -> p24 con el mapa que gira con la brújula (minimapa)
 #   make p26 / paquete-p26 -> p25 con el giro animado (más fluido)
 #   make p27 / paquete-p27 -> p26 con la posición a 2/3 de la pantalla, flecha atenuada con dato viejo y tema oscuro_amarillo
+#   make p28 / paquete-p28 -> p27 con lo más cercano (tocar el recuadro de la hora; ezip/v_poi.bin) y tema plano_azul
+#   make p29 / paquete-p29 -> p27 con el tema oscuro_gris (sin lo más cercano)
 #   make vista-p11 ->vistas previas con el mismo código de dibujo (build/vista/)
 #   make verificar -> analiza las importaciones contra datos/v1102/exports_hcpu.tsv
 #   make clean
@@ -240,6 +242,23 @@ build/p27/wf_30220.so: CFLAGS += -DVM_GIRO -DTEMA_H='"tema_$(T27).h"' -DFLECHA_H
 build/p27/wf_30220.so: vmapa.h tema_$(T27).h flechachica_$(T27).h iconos_$(T27).h
 paquete-p27: P := p27
 paquete-p27: build/p27/wf_30220.so
+# p28: lo más cercano (ezip/v_poi.bin) y tema plano_azul
+T28 := plano_azul
+$(VECTORIAL)/v_poi.bin: ../herramientas/indice_poi.py $(VECTORIAL)/v_idx.bin
+	$(PY) ../herramientas/indice_poi.py $(VECTORIAL) $@
+p28: build/p28/wf_30220.so
+build/p28/wf_30220.so: CFLAGS += -DVM_GIRO -DTEMA_H='"tema_$(T28).h"' -DFLECHA_H='"flechachica_$(T28).h"' -DICONOS_H='"iconos_$(T28).h"'
+build/p28/wf_30220.so: vmapa.h tema_$(T28).h flechachica_$(T28).h iconos_$(T28).h
+paquete-p28: P := p28
+EXTRA_p28 := $(VECTORIAL)/v_poi.bin
+paquete-p28: build/p28/wf_30220.so $(VECTORIAL)/v_poi.bin
+# p29: p27 con el tema oscuro_gris (sin lo más cercano)
+T29 := oscuro_gris
+p29: build/p29/wf_30220.so
+build/p29/wf_30220.so: CFLAGS += -DVM_GIRO -DTEMA_H='"tema_$(T29).h"' -DFLECHA_H='"flechachica_$(T29).h"' -DICONOS_H='"iconos_$(T29).h"'
+build/p29/wf_30220.so: vmapa.h tema_$(T29).h flechachica_$(T29).h iconos_$(T29).h
+paquete-p29: P := p29
+paquete-p29: build/p29/wf_30220.so
 paquete-p11: P := p11
 paquete-p12: P := p12
 paquete-p13: P := p13
@@ -250,9 +269,10 @@ paquete-p12: build/p12/wf_30220.so
 paquete-p13: build/p13/wf_30220.so
 paquete-p14: build/p14/wf_30220.so
 paquete-p15: build/p15/wf_30220.so
-paquete-p11 paquete-p12 paquete-p13 paquete-p14 paquete-p15 paquete-p16 paquete-p17 paquete-p18 paquete-p19 paquete-p20 paquete-p21 paquete-p22 paquete-p23 paquete-p24 paquete-p25 paquete-p26 paquete-p27:
+paquete-p11 paquete-p12 paquete-p13 paquete-p14 paquete-p15 paquete-p16 paquete-p17 paquete-p18 paquete-p19 paquete-p20 paquete-p21 paquete-p22 paquete-p23 paquete-p24 paquete-p25 paquete-p26 paquete-p27 paquete-p28 paquete-p29:
 	mkdir -p build/piezas_$(P)
-	cp $(VECTORIAL)/v_*.bin build/piezas_$(P)/
+	rm -f build/piezas_$(P)/v_poi.bin
+	cp $(VECTORIAL)/v_[0-9]*.bin $(VECTORIAL)/v_idx.bin $(VECTORIAL)/v_nom.bin $(EXTRA_$(P)) build/piezas_$(P)/
 	for f in build/piezas_$(P)/*.bin; do $(PY) ../herramientas/crc_mpeg2.py anadir $$f > /dev/null; done
 	$(PY) ../herramientas/rearmar_zip.py $(BASE) ../pruebas/LITE3_41304_1_dial_$(P).zip \
 	  dyn/dynamic_app/watchface/installer/wf_30220.so=build/$(P)/wf_30220.so \
@@ -283,4 +303,4 @@ verificar: build/p2/wf_30220.so build/p3/wf_30220.so build/p4/wf_30220.so build/
 clean:
 	rm -rf build
 
-.PHONY: p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 p12 paquete-p12 p13 paquete-p13 p14 paquete-p14 p15 paquete-p15 p16 paquete-p16 p17 paquete-p17 p18 paquete-p18 p19 paquete-p19 p20 paquete-p20 p21 paquete-p21 p22 paquete-p22 p23 paquete-p23 p24 paquete-p24 p25 paquete-p25 p26 paquete-p26 p27 paquete-p27 vista-tema verificar clean
+.PHONY: p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 p12 paquete-p12 p13 paquete-p13 p14 paquete-p14 p15 paquete-p15 p16 paquete-p16 p17 paquete-p17 p18 paquete-p18 p19 paquete-p19 p20 paquete-p20 p21 paquete-p21 p22 paquete-p22 p23 paquete-p23 p24 paquete-p24 p25 paquete-p25 p26 paquete-p26 p27 paquete-p27 p28 paquete-p28 p29 paquete-p29 vista-tema verificar clean

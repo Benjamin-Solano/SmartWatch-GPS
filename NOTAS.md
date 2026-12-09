@@ -327,7 +327,9 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
 - **p24: VERSIÓN ESTABLE** = p23 que arranca en la última ubicación conocida y en z18 — instalada (z18 ✅; falta probar el arranque fuera de casa)
 - ~~p25: mapa que gira con la brújula (rumbo hacia arriba, como un minimapa)~~ instalada ✅ (saltos de 8° muy bruscos)
 - ~~p26: versión estable = p25 con el giro animado (pasos chicos cada 30 ms mientras gira)~~ instalada ✅
-- **p27: VERSIÓN ESTABLE** = p26 con la posición a 2/3 de la pantalla, flecha atenuada con dato viejo y tema oscuro amarillo — instalada ✅ (falta probar fuera de casa el arranque en el último punto, desde p24)
+- ~~p27: versión estable = p26 con la posición a 2/3 de la pantalla, flecha atenuada con dato viejo y tema oscuro amarillo~~ instalada ✅
+- ~~p28: p27 con "lo más cercano" (tocar el recuadro de la hora) y tema plano azul~~ instalada; el usuario pidió quitar la función
+- **p29: VERSIÓN ESTABLE** = p27 con el tema oscuro gris (sin lo más cercano) — instalada ✅ (falta probar fuera de casa el arranque en el último punto, desde p24)
 
 ### Resultado p14 (8 de diciembre de 2026, 12:57) ✅
 - Se instaló en 2 min 21 s (4,49 MB), sin errores. Log: `datos/logs/instalacion_p14.log`.
@@ -394,6 +396,36 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
   - si el punto queda en el sitio correcto (orden lon/lat);
   - si vibra;
   - si al salir de la esfera el reloj sigue normal (notificaciones, menú y deportes).
+
+### Resultado p29 (8 de diciembre de 2026, 23:05) ✅
+- Se instaló en 2 min 18 s (entireStart 23:03:28 → EntireEndRsp 23:05:46, 29 archivos), sin errores ni ANR. Log: `datos/logs/instalacion_p29.log`.
+- El usuario confirma que **todo funciona**. **p29 es la versión estable actual.**
+
+### p29 (compilada, 8 de diciembre de 2026): p27 con tema oscuro gris
+- **Resultado p28:** se instaló en 2 min 23 s (entireStart 22:53:12 → EntireEndRsp 22:55:35, 30 archivos), sin errores ni ANR. Log: `datos/logs/instalacion_p28.log`. El usuario pide **quitar la función de lo más cercano** (búsqueda, tercera línea y marcador) y cambiar el tema a oscuro gris.
+- **`visor/p29_gris.c`** = `p27_adelante.c` con otro nombre; tema `oscuro_gris` (`T29` en el Makefile). `p28_cercano.c` y `herramientas/indice_poi.py` se conservan por si se retoma la idea.
+- **Makefile:** los paquetes copian solo `v_NNN.bin`, `v_idx.bin` y `v_nom.bin` (más `EXTRA_<pN>`; solo p28 lleva `v_poi.bin`). El zip de p29 tiene los mismos 38 archivos que el de p27.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p29.zip`, 3 393 254 B, MD5 01d618371e7597c6b8bb34a441d0c548, `.so` de 89 596 B (63 importaciones), sin avisos al compilar.
+
+### p28 (compilada, 8 de diciembre de 2026): lo más cercano + tema plano azul
+- **Pedido del usuario:** la sugerencia 5 (lo más cercano) y cambiar al tema azul (`plano_azul`).
+- **Uso:** tocar el recuadro de la hora cambia lo que se busca: apagado → Parada → Súper → Pulpería → Comida (restaurante + comida rápida) → Café → Salud (hospital + clínica) → apagado. Se descartó el toque largo porque en los relojes suele abrir el selector de esferas. Tocar el mapa sigue cambiando el zoom.
+  - El recuadro gana una tercera línea: "Parada · 180 m", "Parada · 1,2 km", "· no hay cerca" (nada a 20 km) o "· buscando" (sin ubicación).
+  - **Marcador:** el ícono del lugar dentro de un círculo del color de acento. Va sobre el lugar si cae a menos de 196 px del centro de la pantalla; si no, en ese borde, en su dirección. Se recoloca en cada redibujo (también en cada cuadro del giro).
+  - No hay farmacias en los datos (los 14 tipos son los de `TIPOS_POI`).
+- **Datos: `ezip/v_poi.bin`** (`herramientas/indice_poi.py`, nuevo). Se saca de las celdas de detalle del mapa ya generado, sin volver a procesar OSM:
+  - Cabecera "VPOI", versión 1, 14 tipos, f32 metros por unidad z20 (0,1470 en la latitud del centro).
+  - Por tipo, registros {u32 X, u32 Y, i32 nombre}, ordenados por X.
+  - 11 048 lugares, 132 700 B (87 KB comprimido en el zip). Por tipo: 52 553 444 34 833 162 2036 513 1327 672 351 2386 1218 467.
+  - El Makefile lo genera en `mapas/gam_vectorial/` (ignorado por git, como los `v_*.bin`); `paquete-p28` depende de él.
+- **Búsqueda (`poi_actualizar`):**
+  - Búsqueda binaria del primer X ≥ X − r y lectura en bloques de 32 registros hasta X + r, con r = 1 km, luego 4 km y luego 20 km. Lo que se encuentra dentro de r es el más cercano de verdad, porque todo lo que queda fuera de la ventana está a más de r.
+  - Se repite al cambiar la selección o al moverse 25 m.
+  - Solo usa aritmética de 32 bits y float, para no añadir importaciones (`__aeabi_l2f` no está exportada).
+  - Archivos abiertos: la tabla pasa a 5 (`[2]` = v_poi.bin).
+- **Prueba en la Mac** (`prueba_poi.py` en el scratchpad): la búsqueda por ventanas da lo mismo que la fuerza bruta en 300 puntos al azar. En la vista de prueba (9.9233, −84.0766): parada a 250 m, Palí a 209 m, pulpería a 259 m, café a 462 m.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p28.zip`, 3 482 124 B, MD5 56352e011ab935a8ea60c1e0ab794190, `.so` de 91 836 B (63 importaciones), sin avisos al compilar. El zip lleva 30 archivos (antes 29).
+- **Qué mirar en el reloj:** que tocar el recuadro cambie la selección (y no lo interprete el sistema), que el marcador apunte bien al girar, y que la distancia baje al acercarse.
 
 ### Resultado p27 (8 de diciembre de 2026, 22:29) ✅
 - Se instaló en 2 min 17 s (entireStart 22:27:17 → EntireEndRsp 22:29:34), sin errores ni ANR. Log: `datos/logs/instalacion_p27.log`. Mibro Fit sigue pidiendo la ubicación al mostrarse la esfera.
@@ -880,5 +912,8 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
 - [ ] Conseguir `ezip` para macOS/Linux (SDK de SiFli) o usar `ezip.exe` del repo de m0tral.
 - [ ] Estudiar el formato del `.dsc` y escribir un script que empaquete el zip.
 - [x] Instalar el toolchain y compilar `visor/` (p2 y p3).
-- [ ] Validar los offsets NMEA con la p3 durante un deporte al aire libre.
+- [ ] **Depender menos del teléfono (pendiente de diagnóstico, decidido el 8 de diciembre de 2026).** Hoy la ubicación llega al 100 % del teléfono (Bluetooth + Mibro Fit, ~100 m, cada ~30 s quieto). El mapa, la brújula y la hora funcionan sin él. Dos pasos a valorar:
+  1. **GPS del reloj durante un deporte (riesgo bajo):** esfera de diagnóstico que, con un deporte al aire libre iniciado desde el reloj, lea el contexto NMEA (`*(0x20049764+4)`, flags +0x3C, posible lat/lon `double` en +0x40/+0x48, velocidad +0x58, rumbo +0x5C) y confirme los offsets. Si se confirman, la esfera usaría el GPS propio en deportes (sin teléfono y más preciso, a costa de batería). Sustituye la tarea anterior "Validar los offsets NMEA con la p3".
+  2. **Encender el GPS del reloj desde la esfera, sin deporte (riesgo alto):** llamar al driver del chip GNSS (alrededor de 0x101E0300, protocolo propietario `COM1`/`GNR`/`BDR`). Solo después de confirmar el paso 1, y con un dump de respaldo de la flash.
+- [ ] Probar fuera de casa el arreglo de p24: al encender la pantalla tras caminar debe aparecer el último punto, no la casa.
 - [x] Visor con el contrato real: `visor/p4_mapa.c`.
