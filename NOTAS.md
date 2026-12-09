@@ -322,7 +322,8 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
 - ~~p19: más rápida (archivos abiertos, caché de nombres, fijación cada 250 ms) + tiempos en pantalla~~ instalada ✅ (z17: d121, dec96, lv83)
 - ~~p20: dibujo indexado por clase (sin regenerar el mapa) + flecha sin antialias~~ instalada ✅ (z18: d65 → 28 ms)
 - ~~p21: cono más corto (radio 60) + redibujo cada 12 px~~ instalada ✅ (fl 42 → 24 ms)
-- **p22: VERSIÓN ESTABLE** = p21 sin la línea de diagnóstico — compilada
+- ~~p22: versión estable = p21 sin la línea de diagnóstico~~ instalada ✅
+- **p23: VERSIÓN ESTABLE** = p22 sin el texto "© OpenStreetMap" en pantalla — instalada ✅
 
 ### Resultado p14 (8 de diciembre de 2026, 12:57) ✅
 - Se instaló en 2 min 21 s (4,49 MB), sin errores. Log: `datos/logs/instalacion_p14.log`.
@@ -389,6 +390,19 @@ Hallazgos del 7 de diciembre de 2026. Todo sale del OTA que Mibro Fit dejó en c
   - si el punto queda en el sitio correcto (orden lon/lat);
   - si vibra;
   - si al salir de la esfera el reloj sigue normal (notificaciones, menú y deportes).
+
+### Resultado p23 (8 de diciembre de 2026, 18:03) ✅
+- Se instaló en 2 min 17 s (entireStart 18:01:26 → EntireEndRsp 18:03:44), sin errores ni ANR. Log: `datos/logs/instalacion_p23.log` (se corta a las 18:27 porque el teléfono se desconectó de adb; no afecta).
+- El usuario confirma que ya no aparece "© OpenStreetMap" y que todo funciona bien. **p23 es la versión estable actual.**
+
+### p23 (compilada, 8 de diciembre de 2026): VERSIÓN ESTABLE sin créditos en pantalla
+- A pedido del usuario se quita la etiqueta "© OpenStreetMap" de abajo (`visor/p23_estable.c`). Su hueco en las reservas de los rótulos queda vacío, así que los nombres y los íconos pueden usar también la parte de abajo.
+- **Licencia (ODbL):** la atribución "© colaboradores de OpenStreetMap" sigue en `diseno/README.md` y aquí. Para uso personal en el reloj basta. **Si la esfera se distribuye, se publica o se muestra en capturas, hay que volver a mostrar la atribución** en algún lugar razonable, por ejemplo un toque largo, la descripción de la esfera o junto a la captura.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p23.zip`, 3 392 511 B, MD5 36b1d3394a3c13461d5b097a2f7484e7, `.so` de 88 092 B.
+
+### Resultado p22 (8 de diciembre de 2026, 17:50) ✅
+- Se instaló en 2 min 12 s (entireStart 17:47:59 → EntireEndRsp 17:50:12), sin errores ni ANR. Log: `datos/logs/instalacion_p22.log`.
+- El usuario confirma que ya no aparece la línea de números y que todo lo demás funciona como debe.
 
 ### p22 (compilada, 8 de diciembre de 2026): VERSIÓN ESTABLE
 - **`visor/p22_estable.c`** = p21 sin la línea de diagnóstico de abajo y sin los `lv_refr_now` forzados que solo servían para medir: LVGL vuelve a refrescar a su ritmo.
