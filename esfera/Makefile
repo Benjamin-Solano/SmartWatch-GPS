@@ -1,5 +1,5 @@
 # Versión estable actual (la que está en el reloj): make estable / make paquete-estable
-ESTABLE := p32
+ESTABLE := p36
 estable: $(ESTABLE)
 paquete-estable: paquete-$(ESTABLE)
 
@@ -39,6 +39,10 @@ paquete-estable: paquete-$(ESTABLE)
 #   make p30 / paquete-p30 -> p29 con el tema blanco_amarillo
 #   make p31 / paquete-p31 -> p30 con el tema claro_dorado
 #   make p32 / paquete-p32 -> p31 con el mapa pintado por nosotros (pintar.h), giro según el tiempo y tema claro_cafe
+#   make p33 / paquete-p33 -> p32 sin el diagnóstico del giro en pantalla y con el tema poster_turquesa
+#   make p34 / paquete-p34 -> p33 con el tema claro_gris
+#   make p35 / paquete-p35 -> p34 con el tema cafe_oscuro
+#   make p36 / paquete-p36 -> p35 con los edificios más marcados (cafe_oscuro)
 #   make prueba-pintar      -> prueba pintar.h en la Mac (host/host_pintar.c)
 #   make vista-p11 ->vistas previas con el mismo código de dibujo (build/vista/)
 #   make verificar -> analiza las importaciones contra firmware/datos/v1102/exports_hcpu.tsv
@@ -299,6 +303,33 @@ paquete-p32: build/p32/wf_30220.so
 build/host_pintar: host/host_pintar.c pintar.h
 	mkdir -p build
 	cc -O2 -Wall -Wextra -I. -o $@ host/host_pintar.c
+# p33: p32 sin el diagnóstico del giro en pantalla, con el tema poster_turquesa
+T33 := poster_turquesa
+p33: build/p33/wf_30220.so
+build/p33/wf_30220.so: CFLAGS += -DVM_GIRO -DTEMA_H='"tema_$(T33).h"' -DFLECHA_H='"flechachica_$(T33).h"' -DICONOS_H='"iconos_$(T33).h"'
+build/p33/wf_30220.so: vmapa.h pintar.h tema_$(T33).h flechachica_$(T33).h iconos_$(T33).h
+paquete-p33: P := p33
+paquete-p33: build/p33/wf_30220.so
+# p34: p33 con el tema claro_gris
+T34 := claro_gris
+p34: build/p34/wf_30220.so
+build/p34/wf_30220.so: CFLAGS += -DVM_GIRO -DTEMA_H='"tema_$(T34).h"' -DFLECHA_H='"flechachica_$(T34).h"' -DICONOS_H='"iconos_$(T34).h"'
+build/p34/wf_30220.so: vmapa.h pintar.h tema_$(T34).h flechachica_$(T34).h iconos_$(T34).h
+paquete-p34: P := p34
+paquete-p34: build/p34/wf_30220.so
+# p35: p34 con el tema cafe_oscuro
+T35 := cafe_oscuro
+p35: build/p35/wf_30220.so
+build/p35/wf_30220.so: CFLAGS += -DVM_GIRO -DTEMA_H='"tema_$(T35).h"' -DFLECHA_H='"flechachica_$(T35).h"' -DICONOS_H='"iconos_$(T35).h"'
+build/p35/wf_30220.so: vmapa.h pintar.h tema_$(T35).h flechachica_$(T35).h iconos_$(T35).h
+paquete-p35: P := p35
+paquete-p35: build/p35/wf_30220.so
+# p36: p35 con los edificios más marcados (mismo tema cafe_oscuro, ya cambiado en temas.json)
+p36: build/p36/wf_30220.so
+build/p36/wf_30220.so: CFLAGS += -DVM_GIRO -DTEMA_H='"tema_$(T35).h"' -DFLECHA_H='"flechachica_$(T35).h"' -DICONOS_H='"iconos_$(T35).h"'
+build/p36/wf_30220.so: vmapa.h pintar.h tema_$(T35).h flechachica_$(T35).h iconos_$(T35).h
+paquete-p36: P := p36
+paquete-p36: build/p36/wf_30220.so
 prueba-pintar: build/host_pintar
 	build/host_pintar
 paquete-p11: P := p11
@@ -311,7 +342,7 @@ paquete-p12: build/p12/wf_30220.so
 paquete-p13: build/p13/wf_30220.so
 paquete-p14: build/p14/wf_30220.so
 paquete-p15: build/p15/wf_30220.so
-paquete-p11 paquete-p12 paquete-p13 paquete-p14 paquete-p15 paquete-p16 paquete-p17 paquete-p18 paquete-p19 paquete-p20 paquete-p21 paquete-p22 paquete-p23 paquete-p24 paquete-p25 paquete-p26 paquete-p27 paquete-p28 paquete-p29 paquete-p30 paquete-p31 paquete-p32:
+paquete-p11 paquete-p12 paquete-p13 paquete-p14 paquete-p15 paquete-p16 paquete-p17 paquete-p18 paquete-p19 paquete-p20 paquete-p21 paquete-p22 paquete-p23 paquete-p24 paquete-p25 paquete-p26 paquete-p27 paquete-p28 paquete-p29 paquete-p30 paquete-p31 paquete-p32 paquete-p33 paquete-p34 paquete-p35 paquete-p36:
 	mkdir -p build/piezas_$(P)
 	rm -f build/piezas_$(P)/v_poi.bin
 	cp $(VECTORIAL)/v_[0-9]*.bin $(VECTORIAL)/v_idx.bin $(VECTORIAL)/v_nom.bin $(EXTRA_$(P)) build/piezas_$(P)/
@@ -345,4 +376,4 @@ verificar: build/p2/wf_30220.so build/p3/wf_30220.so build/p4/wf_30220.so build/
 clean:
 	rm -rf build
 
-.PHONY: estable paquete-estable p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 p12 paquete-p12 p13 paquete-p13 p14 paquete-p14 p15 paquete-p15 p16 paquete-p16 p17 paquete-p17 p18 paquete-p18 p19 paquete-p19 p20 paquete-p20 p21 paquete-p21 p22 paquete-p22 p23 paquete-p23 p24 paquete-p24 p25 paquete-p25 p26 paquete-p26 p27 paquete-p27 p28 paquete-p28 p29 paquete-p29 p30 paquete-p30 p31 paquete-p31 p32 paquete-p32 prueba-pintar vista-tema mosaico verificar clean
+.PHONY: estable paquete-estable p2 p3 p4 p5 p6 p7 p8 paquete-p4 paquete-p5 paquete-p6 paquete-p7 paquete-p8 p9 paquete-p9 p10 paquete-p10 p11 paquete-p11 vista-p11 p12 paquete-p12 p13 paquete-p13 p14 paquete-p14 p15 paquete-p15 p16 paquete-p16 p17 paquete-p17 p18 paquete-p18 p19 paquete-p19 p20 paquete-p20 p21 paquete-p21 p22 paquete-p22 p23 paquete-p23 p24 paquete-p24 p25 paquete-p25 p26 paquete-p26 p27 paquete-p27 p28 paquete-p28 p29 paquete-p29 p30 paquete-p30 p31 paquete-p31 p32 paquete-p32 p33 paquete-p33 p34 paquete-p34 p35 paquete-p35 p36 paquete-p36 prueba-pintar vista-tema mosaico verificar clean

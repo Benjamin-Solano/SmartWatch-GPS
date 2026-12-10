@@ -274,7 +274,11 @@ Pruebas en el reloj (p0…p29), en orden de trabajo, con lo pendiente al princip
 - ~~p29: versión estable = p27 con el tema oscuro gris (sin lo más cercano)~~ instalada ✅
 - ~~p30: versión estable = p29 con el tema blanco amarillo~~ instalada ✅
 - ~~p31: p30 con el tema claro dorado~~ instalada ✅
-- **p32** = p31 con el mapa pintado por nosotros (giro más rápido), giro según el tiempo y tema claro café — compilada, por instalar (falta probar fuera de casa el arranque en el último punto, desde p24)
+- ~~p32: versión estable = p31 con el mapa pintado por nosotros (giro a 25 c/s), giro según el tiempo y tema claro café~~ instalada ✅
+- ~~p33: p32 sin el diagnóstico del giro en pantalla y con el tema poster turquesa~~ instalada ✅
+- ~~p34: versión estable = p33 con el tema claro gris~~ instalada ✅
+- ~~p35: p34 con el tema café oscuro~~ instalada ✅ (edificios casi invisibles)
+- **p36** = p35 con los edificios más marcados (#554031) — instalada (falta confirmar en el reloj que los edificios se ven) (falta probar fuera de casa el arranque en el último punto, desde p24)
 
 ### Resultado p14 (8 de diciembre de 2026, 12:57) ✅
 - Se instaló en 2 min 21 s (4,49 MB), sin errores. Log: `pruebas/logs/instalacion_p14.log`.
@@ -315,6 +319,61 @@ Pruebas en el reloj (p0…p29), en orden de trabajo, con lo pendiente al princip
   - si el punto queda en el sitio correcto (orden lon/lat);
   - si vibra;
   - si al salir de la esfera el reloj sigue normal (notificaciones, menú y deportes).
+
+### p36 (instalada, 9 de diciembre de 2026): café oscuro con edificios más marcados
+- **Resultado p35:** se instaló en 2 min 20 s (entireStart 19:00:49 → EntireEndRsp 19:03:08, 29 archivos), sin errores ni ANR. Log: `pruebas/logs/instalacion_p35.log`. Foto de las 7:26 PM: el tema se ve bien, pero **los edificios casi no se distinguen** (#3E2D23 sobre el fondo #3B2A21).
+- **`mapa/estilo/temas.json`, "Café oscuro":** edificios #3E2D23 → **#554031** (≈ 1,45 × el fondo). Se probaron en la Mac #5C4434 (muy claro: las manzanas que son un solo edificio aclaran todo el mapa) y #4E392D (aún tenue en el reloj); se eligió el punto medio.
+- **Figma:** el tema queda como modo **"Café oscuro"** de la colección *Mapa 3* (valores de "Claro café" con los cambios de arriba) y la pantalla **"Pantalla / Café oscuro"** (47:716) en la sección *Temas claros*, junto a "Blanco turquesa". Id añadido a `pantallas` en `temas.json`; captura en `docs/pantallas/cafe_oscuro.png`.
+- **`esfera/historial/p36_cafe.c`** = `p35_cafe.c` con el texto de p36 en el registro; mismo tema (`T35`), `ESTABLE := p36`.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p36.zip`, 3 394 556 B, MD5 37a8ea212283f9e10c584297b7a84f31, `.so` de 91 244 B, 38 archivos, sin avisos al compilar.
+- **Resultado p36:** se instaló en 2 min 16 s (entireStart 19:45:22 → EntireEndRsp 19:47:38, los mismos archivos de wf_30220 que en p35), sin errores ni ANR. Log: `pruebas/logs/instalacion_p36.log`. El teléfono se desconectó de la Mac a las 20:55 y eso cortó el logcat; la instalación ya había terminado.
+
+### p35 (compilada, 9 de diciembre de 2026): p34 con tema café oscuro
+- El usuario pide probar el tema café, pero más oscuro. **Tema nuevo "Café oscuro"** en `mapa/estilo/temas.json` (slug `cafe_oscuro`), hecho a mano a partir de "Claro café" (no está en Figma):
+  - fondo, agua, verde, edificios, textura y glifo de los íconos al 55 %: fondo #6C4D3C → **#3B2A21**, agua #2C1F17, verde #473429, edificios #3E2D23 (en p36 pasan a #554031);
+  - río al 80 % (#B09282);
+  - calles, primarias, autopistas, tren, senda, texto, acento e íconos sin cambio (claros / blancos), igual que los anchos.
+- **`esfera/historial/p35_cafe.c`** = `p34_gris.c` con el texto de p35 en el registro; `T35 := cafe_oscuro`, `ESTABLE := p35`. Vista en la Mac correcta (comparada con claro café).
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p35.zip`, 3 394 554 B, MD5 767efd009457e98a22877ec8409d1673, `.so` de 91 244 B, 38 archivos, sin avisos al compilar.
+
+### Prueba GPS 1 (9 de diciembre de 2026, 18:02–18:36): salir con el reloj sin el teléfono
+- **Montaje:** p34 en el reloj; el teléfono se queda en casa, conectado por USB a la computadora con Mibro Fit abierto. El usuario sale caminando con el reloj. Log: `pruebas/logs/gps_prueba1.log` (logcat del teléfono).
+- **Lo que vio el usuario:**
+  - el mapa se quedó en la casa: no siguió el recorrido;
+  - se desconectó al llegar al portón;
+  - la flecha se veía atenuada;
+  - el giro con la brújula siguió funcionando;
+  - el reloj respondió normal (deslizar, tocar, etc.);
+  - al volver y entrar a la casa se reconectó casi enseguida.
+- **Lo que dice el log:**
+  - **Desconexión a las 18:09:14** por `CONNECTION_TIMEOUT` (HCI 0x08, fuera de alcance). Mibro Fit se entera a las 18:09:25 (`onClientConnectionState status=8`) y reintenta conectar (intentos de 30 s).
+  - **Reconexión a las 18:27:42** (GATT `connected=true`; el Bluetooth clásico a las 18:27:49). Fuera de alcance unos **18,5 minutos**. Mibro Fit tarda ~2 s en volver a configurar la conexión (servicios, MTU 517, notificaciones).
+  - **Pedidos de ubicación de Mibro Fit** (`IMiLocation ... mibrofit is request`, fused, BALANCED): 7 antes de salir (18:04–18:08), **ninguno** mientras estuvo desconectado y el primero **6 s después de reconectar** (18:27:48); 20 más hasta las 18:34.
+  - Sin errores ni ANR de Mibro Fit.
+- **Conclusión:**
+  - Era lo esperado: hoy la ubicación de la esfera **solo viene del teléfono** (S+0x130 la llena la orden BLE 0x4E). Sin teléfono, la esfera se queda en el último punto, con la flecha atenuada, y el resto sigue funcionando bien.
+  - Se recupera sola y rápido al volver al alcance.
+  - Para ubicarse sin teléfono hace falta el GPS propio del reloj (Pendiente 1: leer el contexto NMEA durante un deporte al aire libre iniciado en el reloj).
+- **Siguiente:** prueba GPS 2 (GPS propio durante un deporte al aire libre) queda **pendiente para otro día**; el usuario no puede volver a salir hoy.
+
+### Resultado p34 (9 de diciembre de 2026, 17:33) ✅
+- Se instaló en 2 min 30 s (entireStart 17:31:01 → EntireEndRsp 17:33:30, 29 archivos), sin errores ni ANR. Log: `pruebas/logs/instalacion_p34.log`.
+- El usuario confirma que **todo funciona**. **p34 es la versión estable actual.**
+
+### p34 (compilada, 9 de diciembre de 2026): p33 con tema claro gris
+- **Resultado p33:** se instaló en 2 min 28 s (entireStart 16:54:38 → EntireEndRsp 16:57:06, 29 archivos), sin errores ni ANR. Log: `pruebas/logs/instalacion_p33.log`. El usuario confirma que **todo funciona** y pide el tono gris; elige **Claro gris** (no el oscuro gris de p29).
+- **`esfera/historial/p34_gris.c`** = `p33_estable.c` con el texto de p34 en el registro; tema `claro_gris` (`T34`: fondo #62676F, calles #ECEDEF, texto y acento blancos). `ESTABLE := p34`. Vista en la Mac correcta.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p34.zip`, 3 394 378 B, MD5 ae826ce8e3f9f5fbd9eef541ae9add5e, `.so` de 91 244 B, 38 archivos, sin avisos al compilar.
+
+### Resultado p32 (9 de diciembre de 2026, 15:47) ✅
+- Se instaló en 2 min 31 s (entireStart 15:45:16 → EntireEndRsp 15:47:48, 29 archivos), sin errores ni ANR. Log: `pruebas/logs/instalacion_p32.log`.
+- El usuario confirma que **el giro va mucho más fluido**. **p32 es la versión estable actual.**
+- **Diagnóstico en el reloj:** `giro 25 c/s d22 p5`, **sin R** (nunca se usó el respaldo). Antes ~10 c/s (≈ 100 ms por cuadro); ahora 40 ms por cuadro: 22 de `vm_dibujar`, 5 de pintar (antes ~71 de LVGL) y ~13 del resto (envío a la pantalla, flecha, "N"). **2,5 veces más cuadros.**
+- Lo que queda es sobre todo el dibujo (22 ms). Un dibujo simplificado durante el giro (sin edificios ni texturas) podría bajarlo, pero el refresco de LVGL corre cada ~30 ms, así que el techo real ronda 30–33 c/s: poca ganancia.
+
+### p33 (compilada, 9 de diciembre de 2026): p32 sin el diagnóstico en pantalla, tema poster turquesa
+- **`esfera/historial/p33_estable.c`** = `p32_rapido.c` sin mostrar el diagnóstico del giro (sigue saliendo por `rt_kprintf`). A pedido del usuario, tema `poster_turquesa` (`T33`), `ESTABLE := p33`.
+- **Paquete:** `pruebas/LITE3_41304_1_dial_p33.zip`, 3 394 919 B, MD5 6ba778652f6c50fb4470d82a62951f05, `.so` de 91 256 B, 38 archivos, sin avisos al compilar.
 
 ### p32 (compilada, 9 de diciembre de 2026): giro más rápido + tema claro café
 - **Resultado p31:** se instaló en 2 min 24 s (entireStart 15:28:06 → EntireEndRsp 15:30:30, 29 archivos), sin errores ni ANR. Log: `pruebas/logs/instalacion_p31.log`. El usuario pasa a mejorar la frecuencia del giro y pide el tema claro café.
