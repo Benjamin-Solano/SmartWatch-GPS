@@ -16,5 +16,5 @@ hoy en dia, ya que no tenemos la posibilidad a la mano de poder saber nuestra ub
 y a la vez de ver la hora (como un minimapa de videojuego) </br></b> En este repositorio reúno varias personalizaciones
 por si alguien posee el mismo modelo o quiere una forma o sugerencia de personalizar otro modelo que posean.
 </p>
-<img src = "imágenes/Diseños.png" width="500"/>
-<img src = "imágenes/Puntero.png" width="500"/>
+<img src = "imágenes/Diseños.png" width="500" align="center"/>
+<img src = "imágenes/Puntero.png" width="500" align="center"/>
